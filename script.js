@@ -161,7 +161,80 @@ function itemModal(id=""){let i=db.items.find(x=>x.id===id)||{name:"",modelName:
 function saveItem(id){let d={name:$("mn").value.trim(),modelName:$("mmodel").value.trim(),barcode:$("mb").value.trim(),unit:$("mu").value||"pcs",purchase:+$("mp").value||0,salePrice:+$("ms").value||0,mrp:+$("mactualmrp").value||0,actualMrp:+$("mactualmrp").value||0,gst:+$("mg").value||0,stock:+$("mq").value||0,openingStock:id?(db.items.find(x=>x.id===id)?.openingStock??db.items.find(x=>x.id===id)?.stock??(+$('mq').value||0)):(+$('mq').value||0),min:+$("mi").value||0};if(!d.name)return alert("Name required");if(id)Object.assign(db.items.find(x=>x.id===id),d);else db.items.push({id:uid("I"),...d});save();closeModal();refresh()}
 function renderItems(){let q=($("itemSearch")?.value||"").toLowerCase();$("itemsBody").innerHTML=db.items.filter(i=>(i.name+" "+i.modelName+" "+i.barcode).toLowerCase().includes(q)).map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.modelName||"-")}</td><td>${esc(i.barcode)}</td><td>${esc(i.unit)}</td><td>${M(i.purchase)}</td><td>${M(i.salePrice)}</td><td>${M(i.actualMrp??i.mrp)}</td><td>${i.gst}%</td><td class="${i.stock<=i.min?'low':''}">${i.stock}</td><td><button onclick="itemModal('${i.id}')">Edit</button></td></tr>`).join("")}
 function populatePurchaseItems(){$("purchaseItem").innerHTML='<option value="">Select Item</option>'+db.items.map(i=>`<option value="${i.id}">${esc(i.name)}${i.modelName?" - "+esc(i.modelName):""}</option>`).join("")}
-function savePurchase(){let id=$("purchaseItem").value,i=db.items.find(x=>x.id===id),qty=Number($("purchaseQty").value||0);if(!i)return alert("Select item");if(qty<=0)return alert("Enter valid quantity");let price=Number($("purchasePrice").value||i.purchase||0),mrp=Number($("purchaseMrp").value||i.actualMrp||i.mrp||0);i.stock+=qty;i.purchase=price;if(mrp)i.actualMrp=mrp,i.mrp=mrp;db.purchases.push({id:uid("P"),date:new Date().toISOString(),itemId:id,qty,purchase:price,actualMrp:mrp});save();alert("Stock added successfully");$("purchaseQty").value="";refresh()}
+function savePurchase(){
+
+  let id=$("purchaseItem").value;
+  let i=db.items.find(x=>x.id===id);
+  let qty=Number($("purchaseQty").value||0);
+
+  if(!i)return alert("Select item");
+  if(qty<=0)return alert("Enter valid quantity");
+
+  let price=Number($("purchasePrice").value||i.purchase||0);
+  let mrp=Number($("purchaseMrp").value||i.actualMrp||i.mrp||0);
+
+  let total=qty*price;
+  let paid=Number($("purchasePaid").value||0);
+
+  if(paid<0 || paid>total){
+    return alert("Paid amount must be between 0 and total");
+  }
+
+  let payment=null;
+
+  if(paid>0){
+    payment={
+      id:uid("PP"),
+      date:$("purchasePayDate").value
+        ?new Date($("purchasePayDate").value+"T12:00:00").toISOString()
+        :new Date().toISOString(),
+      amount:paid,
+      mode:$("purchasePayMode").value||"Cash",
+      transaction:$("purchaseTransaction").value.trim()
+    };
+  }
+
+  let p={
+    id:uid("P"),
+    date:new Date().toISOString(),
+    itemId:id,
+    qty,
+    purchase:price,
+    actualMrp:mrp,
+    supplier:$("purchaseSupplier").value.trim(),
+    billNo:$("purchaseBillNo").value.trim(),
+    total,
+    paid,
+    due:total-paid,
+    payments:payment?[payment]:[]
+  };
+
+  i.stock+=qty;
+  i.purchase=price;
+
+  if(mrp){
+    i.actualMrp=mrp;
+    i.mrp=mrp;
+  }
+
+  db.purchases.push(p);
+
+  save();
+
+  $("purchaseQty").value="";
+  $("purchaseSupplier").value="";
+  $("purchaseBillNo").value="";
+  $("purchasePaid").value="0";
+  $("purchaseTransaction").value="";
+
+  refresh();
+
+  alert("Purchase saved successfully");
+
+  if(payment){
+    printPurchasePaymentSlip(p,payment);
+  }
+}
 function renderPurchases(){$("purchaseBody").innerHTML=(db.purchases||[]).slice().reverse().map(p=>{let i=db.items.find(x=>x.id===p.itemId);return `<tr><td>${new Date(p.date).toLocaleDateString()}</td><td>${esc(i?.name||"Item")}</td><td>${p.qty}</td><td>${M(p.purchase)}</td><td>${M(p.actualMrp)}</td></tr>`}).join("")||'<tr><td colspan="5" class="empty">No purchase records</td></tr>'}
 function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mobile:"",address:""};$("modalContent").innerHTML=`<h3>Customer</h3><div class="form-grid"><input id="cn" placeholder="Name" value="${esc(c.name)}"><input id="cm" placeholder="Mobile" value="${esc(c.mobile)}"><input id="ca" placeholder="Address" value="${esc(c.address)}"></div><br><button class="primary" onclick="saveCustomer('${id}')">Save</button>`;$("modal").classList.remove("hidden")}
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
