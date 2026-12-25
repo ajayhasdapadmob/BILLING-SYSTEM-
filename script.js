@@ -238,18 +238,12 @@ function savePurchase(){
 function renderPurchases(){
 
   $("purchaseBody").innerHTML=(db.purchases||[])
-    .slice()
-    .reverse()
-    .map(p=>{
+    .slice().reverse().map(p=>{
 
       let i=db.items.find(x=>x.id===p.itemId);
-
-      let total=Number(p.total??(Number(p.qty||0)*Number(p.purchase||0)));
+      let total=Number(p.total??(p.qty*p.purchase));
       let paid=Number(p.paid||0);
       let due=Number(p.due??(total-paid));
-      let payments=p.payments||[];
-
-      let paymentStatus=due<=0?"Paid":paid>0?"Partial":"Unpaid";
 
       return `<tr>
         <td>${new Date(p.date).toLocaleDateString()}</td>
@@ -261,7 +255,7 @@ function renderPurchases(){
         <td>${M(total)}</td>
         <td>${M(paid)}</td>
         <td>${M(due)}</td>
-        <td>${paymentStatus}</td>
+        <td>${due<=0?"Paid":paid>0?"Partial":"Unpaid"}</td>
         <td>${M(p.actualMrp)}</td>
         <td>
           <button onclick="addPurchasePayment('${p.id}')">Add Payment</button>
@@ -269,8 +263,8 @@ function renderPurchases(){
         </td>
       </tr>`;
 
-    })
-    .join("")||'<tr><td colspan="12" class="empty">No purchase records</td></tr>';
+    }).join("")||'<tr><td colspan="12" class="empty">No purchase records</td></tr>';
+
 }
 function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mobile:"",address:""};$("modalContent").innerHTML=`<h3>Customer</h3><div class="form-grid"><input id="cn" placeholder="Name" value="${esc(c.name)}"><input id="cm" placeholder="Mobile" value="${esc(c.mobile)}"><input id="ca" placeholder="Address" value="${esc(c.address)}"></div><br><button class="primary" onclick="saveCustomer('${id}')">Save</button>`;$("modal").classList.remove("hidden")}
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
