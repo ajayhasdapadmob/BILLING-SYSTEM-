@@ -235,7 +235,43 @@ function savePurchase(){
     printPurchasePaymentSlip(p,payment);
   }
 }
-function renderPurchases(){$("purchaseBody").innerHTML=(db.purchases||[]).slice().reverse().map(p=>{let i=db.items.find(x=>x.id===p.itemId);return `<tr><td>${new Date(p.date).toLocaleDateString()}</td><td>${esc(i?.name||"Item")}</td><td>${p.qty}</td><td>${M(p.purchase)}</td><td>${M(p.actualMrp)}</td></tr>`}).join("")||'<tr><td colspan="5" class="empty">No purchase records</td></tr>'}
+function renderPurchases(){
+
+  $("purchaseBody").innerHTML=(db.purchases||[])
+    .slice()
+    .reverse()
+    .map(p=>{
+
+      let i=db.items.find(x=>x.id===p.itemId);
+
+      let total=Number(p.total??(Number(p.qty||0)*Number(p.purchase||0)));
+      let paid=Number(p.paid||0);
+      let due=Number(p.due??(total-paid));
+      let payments=p.payments||[];
+
+      let paymentStatus=due<=0?"Paid":paid>0?"Partial":"Unpaid";
+
+      return `<tr>
+        <td>${new Date(p.date).toLocaleDateString()}</td>
+        <td>${esc(i?.name||"Item")}</td>
+        <td>${esc(p.supplier||"-")}</td>
+        <td>${esc(p.billNo||"-")}</td>
+        <td>${p.qty}</td>
+        <td>${M(p.purchase)}</td>
+        <td>${M(total)}</td>
+        <td>${M(paid)}</td>
+        <td>${M(due)}</td>
+        <td>${paymentStatus}</td>
+        <td>${M(p.actualMrp)}</td>
+        <td>
+          <button onclick="addPurchasePayment('${p.id}')">Add Payment</button>
+          <button onclick="printLastPurchaseSlip('${p.id}')">Print Slip</button>
+        </td>
+      </tr>`;
+
+    })
+    .join("")||'<tr><td colspan="12" class="empty">No purchase records</td></tr>';
+}
 function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mobile:"",address:""};$("modalContent").innerHTML=`<h3>Customer</h3><div class="form-grid"><input id="cn" placeholder="Name" value="${esc(c.name)}"><input id="cm" placeholder="Mobile" value="${esc(c.mobile)}"><input id="ca" placeholder="Address" value="${esc(c.address)}"></div><br><button class="primary" onclick="saveCustomer('${id}')">Save</button>`;$("modal").classList.remove("hidden")}
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
 function renderCustomers(){let q=($("customerSearch")?.value||"").toLowerCase();$("customersBody").innerHTML=db.customers.filter(c=>(c.name+c.mobile).toLowerCase().includes(q)).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.totalPurchase)}</td><td>${M(c.due)}</td><td><button onclick="customerModal('${c.id}')">Edit</button></td></tr>`).join("")}
