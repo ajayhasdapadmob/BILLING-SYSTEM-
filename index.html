@@ -4,7 +4,7 @@
 <title>INTELLO ELECTRIC</title></head><body>
 <div id="loginScreen" class="login-screen"><div class="login-box"><h1>INTELLO ELECTRIC</h1><p>Complete Billing & Business POS</p><input id="loginUser" placeholder="Operator ID"><input id="loginPass" type="password" placeholder="PIN"><button class="primary" onclick="login()">Login</button><small>Demo: OP001 / 1234</small><div class="data-transfer-login"><button type="button" class="secondary" onclick="document.getElementById('loginRestore').click()">⬆ Import Existing Backup</button><input id="loginRestore" type="file" accept=".json" class="hidden" onchange="importLoginBackup(event)"><p>Data stays with this browser. Use Backup to move data between Preview and localhost.</p></div><div id="loginMessage"></div></div></div>
 <div id="app" class="hidden"><header class="top-header"><div class="brand"><img class="brand-logo" src="images/icon-192.png"><div><h1 id="shopTitle">INTELLO ELECTRIC</h1><span id="operatorDisplay"></span></div></div><button class="logout-btn" onclick="logout()">Logout</button></header>
-<nav class="main-nav"><button class="nav-btn active" onclick="showPage('dashboardPage',this)">🏠<span>Home</span></button><button class="nav-btn" onclick="showPage('billingPage',this)">🧾<span>Billing</span></button><button class="nav-btn" onclick="showPage('itemsPage',this)">📦<span>Stock</span></button><button class="nav-btn" onclick="showPage('purchasePage',this)">🚚<span>Purchase</span></button><button class="nav-btn" onclick="showPage('customersPage',this)">👥<span>Customers</span></button><button class="nav-btn" onclick="showPage('reportsPage',this)">📊<span>Reports</span></button><button class="nav-btn" onclick="showPage('duesPage',this)">📒<span>Due</span></button><button class="nav-btn" onclick="showPage('settingsPage',this)">⚙️<span>Settings</span></button></nav>
+<nav class="main-nav"><button class="nav-btn active" onclick="showPage('dashboardPage',this)">🏠<span>Home</span></button><button class="nav-btn" onclick="showPage('billingPage',this)">🧾<span>Billing</span></button><button class="nav-btn" onclick="showPage('itemsPage',this)">📦<span>Stock</span></button><button class="nav-btn" onclick="showPage('purchasePage',this)">🚚<span>Purchase</span></button><button class="nav-btn" onclick="showPage('purchasePaymentsPage',this)">🧾<span>Payment Slip</span></button><button class="nav-btn" onclick="showPage('customersPage',this)">👥<span>Customers</span></button><button class="nav-btn" onclick="showPage('reportsPage',this)">📊<span>Reports</span></button><button class="nav-btn" onclick="showPage('duesPage',this)">📒<span>Due</span></button><button class="nav-btn" onclick="showPage('settingsPage',this)">⚙️<span>Settings</span></button></nav>
 <main class="content">
 <section id="dashboardPage" class="page active-page"><div class="page-title"><div><h2>Dashboard</h2><p>Business overview</p></div><button class="primary" onclick="newBill();showPage('billingPage',document.querySelectorAll('.nav-btn')[1])">＋ New Bill</button></div><div class="cards"><div class="card"><span>Today Sales</span><strong id="dashSales">₹0</strong></div><div class="card"><span>Today Bills</span><strong id="dashBills">0</strong></div><div class="card"><span>Total Items</span><strong id="dashItems">0</strong></div><div class="card"><span>Total Stock</span><strong id="dashStock">0</strong></div><div class="card"><span>Stock Value</span><strong id="dashStockValue">₹0</strong></div><div class="card"><span>Total Due</span><strong id="dashDue">₹0</strong></div></div><div class="panel"><h3>Low Stock</h3><div id="lowStock"></div></div><div class="panel table-container dashboard-stock-table"><h3>Item Sales & Stock</h3><table><thead><tr><th>Item</th><th>Opening</th><th>Sold</th><th>Current Stock</th><th>Today Sale</th></tr></thead><tbody id="itemStockTable"><tr><td colspan="5" class="empty">No items</td></tr></tbody></table></div><div class="panel table-container"><h3>Recent Bills</h3><table><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Total</th><th>Payment</th></tr></thead><tbody id="recentBills"></tbody></table></div></section>
 
@@ -51,7 +51,37 @@
 <th>Actual MRP</th>
 <th>Action</th>
 </tr></thead><tbody id="purchaseBody"></tbody></table></div></section>
+<section id="purchasePaymentsPage" class="page">
+  <div class="page-title">
+    <div>
+      <h2>Supplier Payment Slips</h2>
+      <p>All supplier payment receipts</p>
+    </div>
+  </div>
 
+  <div class="panel table-container">
+    <h3>Payment History</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Supplier</th>
+          <th>Purchase Bill No.</th>
+          <th>Item</th>
+          <th>Amount</th>
+          <th>Mode</th>
+          <th>Transaction ID</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="purchasePaymentsBody">
+        <tr>
+          <td colspan="8" class="empty">No payment records</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
 <section id="customersPage" class="page"><div class="page-title"><div><h2>Customers</h2><p>Database, history and credit</p></div><button class="primary" onclick="customerModal()">＋ Add Customer</button></div><div class="panel"><input id="customerSearch" placeholder="Search name/mobile" oninput="renderCustomers()"><div class="table-container"><table><thead><tr><th>Name</th><th>Mobile</th><th>Purchase</th><th>Due</th><th></th></tr></thead><tbody id="customersBody"></tbody></table></div></div></section>
 
 <section id="reportsPage" class="page"><div class="page-title"><div><h2>Reports</h2><p>Sales, payment, GST, profit and stock</p></div><button class="secondary" onclick="printReport()">🖨 Print</button></div><div class="panel report-form"><label>From<input id="reportFrom" type="date"></label><label>To<input id="reportTo" type="date"></label><button class="primary" onclick="reports()">Generate</button></div><div id="reportResult"></div></section>
