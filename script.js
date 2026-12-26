@@ -422,3 +422,418 @@ function saveSettings(){Object.assign(db.settings,{shop:$("setShop").value||"ARO
 function addOperator(){let id=$("opId").value.trim(),name=$("opName").value.trim(),pin=$("opPin").value.trim();if(!id||!name||!pin)return alert("Fill operator fields");db.operators.push({id,name,pin,role:$("opRole").value});save();renderSettings()}function importLoginBackup(e){let file=e.target.files?.[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.items||!x.bills)throw 0;if(confirm("Import this backup into this browser? Current local data will be replaced.")){db=normalizeDB(x)||db;save();alert("Backup imported successfully. Please login again.");location.reload()}}catch(_){alert("Invalid backup file")}};r.readAsText(file);e.target.value=""}function exportBackup(){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));a.download=`AROMATIC_POS_Backup_${today()}.json`;a.click()}function importBackup(e){let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.items||!x.bills)throw 0;if(confirm("Restore this backup?")){db=x;save();refresh();alert("Restored")}}catch(_){alert("Invalid backup")}};r.readAsText(e.target.files[0])}function wipe(){if(op?.role!=="Admin")return alert("Admin only");if(confirm("Delete ALL data?")){localStorage.removeItem(K);sessionStorage.clear();location.reload()}}function closeModal(){$("modal").classList.add("hidden")}
 document.addEventListener("DOMContentLoaded",()=>{load();let x=sessionStorage.op;if(x){op=db.operators.find(o=>o.id===x);if(op){$("loginScreen").classList.add("hidden");$("app").classList.remove("hidden");$("operatorDisplay").textContent=`${op.name} (${op.role})`;refresh();newBill()}}else{$("loginUser").value="OP001";$("loginPass").value="1234"}});
 window.__AROMATIC_SCRIPT_LOADED__=true;
+/* =========================================================
+   BACKUP & EXPORT FUNCTIONS
+========================================================= */
+
+function exportRowsToExcel(filename, sheets) {
+  if (typeof XLSX === "undefined") {
+    alert("Excel library load nahi hui. Internet connection check karein.");
+    return;
+  }
+
+  const wb = XLSX.utils.book_new();
+
+  Object.entries(sheets).forEach(([name, rows]) => {
+    const data = Array.isArray(rows) ? rows : [];
+    const ws = XLSX.utils.json_to_sheet(
+      data.length ? data : [{ Message: "No records" }]
+    );
+    XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+  });
+
+  XLSX.writeFile(wb, filename);
+}
+
+/* FULL EXCEL BACKUP */
+
+function exportFullExcelBackup() {
+  exportRowsToExcel(`AROMATIC_POS_Full_Backup_${today()}.xlsx`, {
+    Items: db.items,
+    Bills: db.bills.map(b => ({
+      ...b,
+      items: JSON.stringify(b.items || []),
+      paymentData: JSON.stringify(b.paymentData || {})
+    })),
+    Customers: db.customers,
+    Purchases: db.purchases.map(p => ({
+      ...p,
+      payments: JSON.stringify(p.payments || [])
+    })),
+    DuePayments: db.duePayments,
+    Operators: db.operators,
+    Settings: Object.entries(db.settings || {}).map(([Setting, Value]) => ({
+      Setting, Value
+    }))
+  });
+}
+
+/* FULL PDF BACKUP */
+
+function exportFullPdfBackup() {
+  const sections = [
+    ["Items & Stock", db.items],
+    ["Bills / Sales", db.bills],
+    ["Customers", db.customers],
+    ["Purchases", db.purchases],
+    ["Due Payments", db.duePayments],
+    ["Operators", db.operators.map(o => ({
+      id: o.id,
+      name: o.name,
+      role: o.role
+    }))],
+    ["Business Settings", db.settings]
+  ];
+
+  printBackupDocument("Full Business Backup", sections);
+}
+
+/* ITEMS & STOCK EXCEL */
+
+function exportItemsExcel() {
+  exportRowsToExcel(`AROMATIC_POS_Items_Stock_${today()}.xlsx`, {
+    Items: db.items.map(i => ({
+      ID: i.id,
+      Name: i.name,
+      Model: i.modelName,
+      Barcode: i.barcode,
+      Unit: i.unit,
+      PurchasePrice: i.purchase,
+      SellingPrice: i.salePrice,
+      MRP: i.actualMrp ?? i.mrp,
+      GST: i.gst,
+      OpeningStock: i.openingStock,
+      CurrentStock: i.stock,
+      MinimumStock: i.min
+    }))
+  });
+}
+
+/* SALES & BILLS EXCEL */
+
+function exportBillsExcel() {
+  exportRowsToExcel(`AROMATIC_POS_Sales_Bills_${today()}.xlsx`, {
+    Bills: db.bills.map(b => ({
+      Invoice: b.invoice,
+      Date: b.date,
+      Customer: b.customerName,
+      Mobile: b.mobile,
+      PO_Number: b.poNumber,
+      Subtotal: b.sub,
+      Discount: Number(b.itemDiscount || 0) + Number(b.od || 0),
+      Taxable: b.tax,
+      GST: b.gst,
+      RoundOff: b.round,
+      GrandTotal: b.grand,
+      PaymentMode: b.payment,
+      Received: b.received,
+      Due: b.due,
+      Operator: b.operator,
+      Items: JSON.stringify(b.items || [])
+    }))
+  });
+}
+
+/* CUSTOMERS EXCEL */
+
+function exportCustomersExcel() {
+  exportRowsToExcel(`AROMATIC_POS_Customers_${today()}.xlsx`, {
+    Customers: db.customers
+  });
+}
+
+/* PURCHASES & SUPPLIER PAYMENTS EXCEL */
+
+function exportPurchasesExcel() {
+  exportRowsToExcel(`AROMATIC_POS_Purchases_${today()}.xlsx`, {
+    Purchases: db.purchases.map(p => ({
+      Date: p.date,
+      PurchaseID: p.id,
+      Item: db.items.find(i => i.id === p.itemId)?.name || "Item",
+      Supplier: p.supplier,
+      SupplierBillNo: p.billNo,
+      Quantity: p.qty,
+      PurchasePrice: p.purchase,
+      Total: p.total,
+      Paid: p.paid,
+      Due: p.due,
+      Payments: JSON.stringify(p.payments || [])
+    })),
+
+    SupplierPayments: db.purchases.flatMap(p =>
+      (p.payments || []).map(x => ({
+        PurchaseID: p.id,
+        Supplier: p.supplier,
+        Date: x.date,
+        Amount: x.amount,
+        Mode: x.mode,
+        Transaction: x.transaction
+      }))
+    )
+  });
+}
+
+/* GST REPORT EXCEL */
+
+function exportGSTReport() {
+  exportRowsToExcel(`AROMATIC_POS_GST_Report_${today()}.xlsx`, {
+    GST_Summary: db.bills.map(b => ({
+      Invoice: b.invoice,
+      Date: b.date,
+      Customer: b.customerName,
+      Mobile: b.mobile,
+      TaxableValue: b.tax,
+      GSTAmount: b.gst,
+      GrandTotal: b.grand
+    })),
+
+    GST_Rate_Wise: (() => {
+      const map = {};
+
+      db.bills.forEach(b => (b.items || []).forEach(x => {
+        const rate = Number(x.gst || 0);
+        const gross = Number(x.qty || 0) * Number(x.rate || 0);
+        const discount = Math.min(
+          gross,
+          gross * Number(x.discount || 0) / 100
+        );
+        const taxable = gross - discount;
+
+        if (!map[rate]) {
+          map[rate] = {
+            GST_Rate: rate,
+            TaxableValue: 0,
+            GSTAmount: 0
+          };
+        }
+
+        map[rate].TaxableValue += taxable;
+        map[rate].GSTAmount += taxable * rate / 100;
+      }));
+
+      return Object.values(map);
+    })()
+  });
+}
+
+/* DAILY REPORT PDF */
+
+function exportDailyReport() {
+  const d = today();
+
+  const bills = db.bills.filter(
+    b => String(b.date || "").slice(0, 10) === d
+  );
+
+  printSalesReportDocument(
+    `Daily Sales Report - ${d}`,
+    bills,
+    d,
+    d
+  );
+}
+
+/* MONTHLY REPORT PDF */
+
+function exportMonthlyReport() {
+  const d = new Date();
+
+  const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+  const to = today();
+
+  const bills = db.bills.filter(b => {
+    const date = String(b.date || "").slice(0, 10);
+    return date >= from && date <= to;
+  });
+
+  printSalesReportDocument(
+    `Monthly Sales Report - ${from} to ${to}`,
+    bills,
+    from,
+    to
+  );
+}
+
+/* SALES REPORT DOCUMENT */
+
+function printSalesReportDocument(title, bills, from, to) {
+  const sales = bills.reduce((s, b) => s + Number(b.grand || 0), 0);
+  const gst = bills.reduce((s, b) => s + Number(b.gst || 0), 0);
+  const discount = bills.reduce(
+    (s, b) => s + Number(b.itemDiscount || 0) + Number(b.od || 0),
+    0
+  );
+
+  const rows = bills.map(b => `
+    <tr>
+      <td>${esc(b.invoice || "")}</td>
+      <td>${esc(String(b.date || "").replace("T", " ").slice(0, 19))}</td>
+      <td>${esc(b.customerName || "Walk-in")}</td>
+      <td>${esc(b.payment || "")}</td>
+      <td>${Number(b.tax || 0).toFixed(2)}</td>
+      <td>${Number(b.gst || 0).toFixed(2)}</td>
+      <td>${Number(b.grand || 0).toFixed(2)}</td>
+      <td>${Number(b.due || 0).toFixed(2)}</td>
+    </tr>
+  `).join("");
+
+  openPrintableDocument(title, `
+    <p><b>Period:</b> ${esc(from)} to ${esc(to)}</p>
+
+    <div class="summary">
+      <div><b>Total Bills</b><strong>${bills.length}</strong></div>
+      <div><b>Sales</b><strong>${M(sales)}</strong></div>
+      <div><b>GST</b><strong>${M(gst)}</strong></div>
+      <div><b>Discount</b><strong>${M(discount)}</strong></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Invoice</th>
+          <th>Date</th>
+          <th>Customer</th>
+          <th>Payment</th>
+          <th>Taxable</th>
+          <th>GST</th>
+          <th>Total</th>
+          <th>Due</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows || '<tr><td colspan="8">No sales in this period</td></tr>'}
+      </tbody>
+    </table>
+  `);
+}
+
+/* FULL BACKUP PDF TABLES */
+
+function printBackupDocument(title, sections) {
+  const body = sections.map(([heading, records]) => {
+    const list = Array.isArray(records) ? records : [records || {}];
+
+    const keys = [
+      ...new Set(
+        list.flatMap(x =>
+          x && typeof x === "object" ? Object.keys(x) : ["Value"]
+        )
+      )
+    ];
+
+    const rows = list.map(item => `
+      <tr>
+        ${keys.map(k => {
+          let value = item && typeof item === "object" ? item[k] : item;
+
+          if (value && typeof value === "object") {
+            value = JSON.stringify(value);
+          }
+
+          return `<td>${esc(value ?? "")}</td>`;
+        }).join("")}
+      </tr>
+    `).join("");
+
+    return `
+      <h2>${esc(heading)}</h2>
+      <table>
+        <thead>
+          <tr>${keys.map(k => `<th>${esc(k)}</th>`).join("")}</tr>
+        </thead>
+        <tbody>
+          ${rows || `<tr><td colspan="${Math.max(keys.length, 1)}">No records</td></tr>`}
+        </tbody>
+      </table>
+    `;
+  }).join("");
+
+  openPrintableDocument(title, body);
+}
+
+/* COMMON PDF PRINT WINDOW */
+
+function openPrintableDocument(title, body) {
+  const w = window.open("", "_blank");
+
+  if (!w) {
+    return alert("PDF banane ke liye popup allow karein.");
+  }
+
+  w.document.write(`
+    <!doctype html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <title>${esc(title)}</title>
+
+      <style>
+        body {
+          font-family: Arial, sans-serif;
+          color: #111;
+          margin: 22px;
+          font-size: 11px;
+        }
+
+        h1 { font-size: 20px; margin: 0 0 8px; }
+        h2 { font-size: 14px; margin: 22px 0 7px; }
+
+        p { margin: 6px 0 14px; }
+
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          margin: 8px 0 18px;
+        }
+
+        th, td {
+          border: 1px solid #bbb;
+          padding: 5px;
+          text-align: left;
+          vertical-align: top;
+          overflow-wrap: anywhere;
+        }
+
+        th { background: #eee; }
+
+        .summary {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 8px;
+          margin: 14px 0;
+        }
+
+        .summary div {
+          border: 1px solid #bbb;
+          padding: 9px;
+        }
+
+        .summary strong {
+          display: block;
+          margin-top: 5px;
+          font-size: 14px;
+        }
+
+        @media print {
+          body { margin: 10mm; }
+          tr { break-inside: avoid; }
+        }
+      </style>
+    </head>
+
+    <body>
+      <h1>${esc(db.settings.shop || "AROMATIC POS")}</h1>
+      <h2>${esc(title)}</h2>
+      <p>Generated: ${new Date().toLocaleString()}</p>
+
+      ${body}
+
+      <script>
+        window.onload = () => setTimeout(() => window.print(), 250);
+      <\/script>
+    </body>
+    </html>
+  `);
+
+  w.document.close();
+}
