@@ -1848,7 +1848,5 @@ async function restoreFromGoogleDrive() {
   }
 }
 document.addEventListener("DOMContentLoaded", () => {
-  if (localStorage.getItem("intelloDriveLinked") === "yes") {
-    setDriveStatus("Connected");
-  }
+  checkGoogleDriveStatus();
 });
