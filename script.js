@@ -1543,3 +1543,284 @@ function openPrintableDocument(title, body) {
 
   w.document.close();
 }
+
+/* =====================================================
+   INTELLO ELECTRIC - GOOGLE DRIVE BACKUP
+===================================================== */
+
+const GOOGLE_DRIVE_CLIENT_ID =
+"787574399575-3tkrhkmk1vla22apqdrr33kc60qgjvk1.apps.googleusercontent.com";
+
+let googleDriveToken = "";
+let googleDriveTokenExpiry = 0;
+let googleDriveTokenClient = null;
+
+function setDriveStatus(message) {
+  const el = document.getElementById("driveStatus");
+  if (el) el.textContent = "Google Drive: " + message;
+}
+
+function loadGoogleIdentity() {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.oauth2) {
+      resolve();
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.onload = resolve;
+    script.onerror = () =>
+      reject(new Error("Google Sign-In library load nahi hui."));
+    document.head.appendChild(script);
+  });
+}
+
+async function getGoogleDriveToken() {
+  if (googleDriveToken && Date.now() < googleDriveTokenExpiry) {
+    return googleDriveToken;
+  }
+
+  await loadGoogleIdentity();
+
+  return new Promise((resolve, reject) => {
+    googleDriveTokenClient =
+      google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_DRIVE_CLIENT_ID,
+        scope: "https://www.googleapis.com/auth/drive.file",
+
+        callback: (response) => {
+          if (response.error || !response.access_token) {
+            reject(new Error(
+              response.error_description ||
+              response.error ||
+              "Google authorization failed."
+            ));
+            return;
+          }
+
+          googleDriveToken = response.access_token;
+          googleDriveTokenExpiry =
+            Date.now() + (Number(response.expires_in || 3600) - 60) * 1000;
+
+          resolve(googleDriveToken);
+        },
+
+        error_callback: (error) => {
+          reject(new Error(
+            error.message || "Google login popup error."
+          ));
+        }
+      });
+
+    googleDriveTokenClient.requestAccessToken();
+  });
+}
+
+/* CONNECT GOOGLE DRIVE */
+
+async function connectGoogleDrive() {
+  try {
+    setDriveStatus("Connecting...");
+
+    await getGoogleDriveToken();
+
+    setDriveStatus("Connected successfully");
+    alert("Google Drive connected successfully!");
+
+  } catch (error) {
+    setDriveStatus("Connection failed");
+    alert("Google Drive Error: " + error.message);
+  }
+}
+
+/* BACKUP TO GOOGLE DRIVE */
+
+async function backupToGoogleDrive() {
+  if (!confirm("Current Billing data ka backup Google Drive mein save karein?")) {
+    return;
+  }
+
+  try {
+    setDriveStatus("Creating backup...");
+
+    const token = await getGoogleDriveToken();
+
+    const date = new Date()
+      .toISOString()
+      .replace(/[:.]/g, "-");
+
+    const filename = `INTELLO_ELECTRIC_Backup_${date}.json`;
+
+    const metadata = {
+      name: filename,
+      mimeType: "application/json"
+    };
+
+    const boundary = "intello_electric_backup_boundary";
+
+    const body =
+      "--" + boundary + "\r\n" +
+      "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
+      JSON.stringify(metadata) + "\r\n" +
+
+      "--" + boundary + "\r\n" +
+      "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
+      JSON.stringify(db) + "\r\n" +
+
+      "--" + boundary + "--";
+
+    const response = await fetch(
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "multipart/related; boundary=" + boundary
+        },
+        body
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error?.message || "Backup upload failed.");
+    }
+
+    setDriveStatus("Backup saved successfully");
+
+    alert(
+      "Backup Google Drive mein save ho gaya!\n\n" +
+      "File: " + result.name
+    );
+
+  } catch (error) {
+    setDriveStatus("Backup failed");
+    alert("Backup Error: " + error.message);
+  }
+}
+
+/* RESTORE FROM GOOGLE DRIVE */
+
+async function restoreFromGoogleDrive() {
+  if (!confirm(
+    "Google Drive se backup restore karne par current browser data replace ho sakta hai. Continue?"
+  )) {
+    return;
+  }
+
+  try {
+    setDriveStatus("Searching backups...");
+
+    const token = await getGoogleDriveToken();
+
+    const query =
+      "name contains 'INTELLO_ELECTRIC_Backup_' and trashed=false";
+
+    const listUrl =
+      "https://www.googleapis.com/drive/v3/files" +
+      "?pageSize=100" +
+      "&orderBy=modifiedTime%20desc" +
+      "&fields=files(id,name,modifiedTime)" +
+      "&q=" + encodeURIComponent(query);
+
+    const listResponse = await fetch(listUrl, {
+      headers: {
+        Authorization: "Bearer " + token
+      }
+    });
+
+    const listData = await listResponse.json();
+
+    if (!listResponse.ok) {
+      throw new Error(
+        listData.error?.message || "Backup list nahi mili."
+      );
+    }
+
+    const files = listData.files || [];
+
+    if (!files.length) {
+      setDriveStatus("No backup found");
+      alert("Google Drive mein INTELLO ELECTRIC backup nahi mila.");
+      return;
+    }
+
+    const choices = files.map((file, index) =>
+      `${index + 1}. ${file.name}`
+    ).join("\n");
+
+    const answer = prompt(
+      "Restore ke liye backup number enter karein:\n\n" + choices
+    );
+
+    if (answer === null) return;
+
+    const selectedNumber = Number(answer);
+
+    if (
+      !Number.isInteger(selectedNumber) ||
+      selectedNumber < 1 ||
+      selectedNumber > files.length
+    ) {
+      alert("Invalid backup number.");
+      return;
+    }
+
+    const selectedFile = files[selectedNumber - 1];
+
+    if (!confirm(
+      "Kya aap is backup ko restore karna chahte hain?\n\n" +
+      selectedFile.name +
+      "\n\nCurrent data replace ho sakta hai."
+    )) {
+      return;
+    }
+
+    setDriveStatus("Downloading backup...");
+
+    const fileResponse = await fetch(
+      "https://www.googleapis.com/drive/v3/files/" +
+      encodeURIComponent(selectedFile.id) +
+      "?alt=media",
+      {
+        headers: {
+          Authorization: "Bearer " + token
+        }
+      }
+    );
+
+    if (!fileResponse.ok) {
+      throw new Error("Backup file download nahi hui.");
+    }
+
+    const backupData = await fileResponse.json();
+
+    if (
+      !backupData ||
+      !Array.isArray(backupData.items) ||
+      !Array.isArray(backupData.bills)
+    ) {
+      throw new Error("Backup file valid POS backup nahi hai.");
+    }
+
+    const restoredDB = normalizeDB(backupData);
+
+    if (!restoredDB) {
+      throw new Error("Backup data restore nahi ho saka.");
+    }
+
+    db = restoredDB;
+    save();
+    refresh();
+
+    setDriveStatus("Restore successful");
+
+    alert("Google Drive backup successfully restore ho gaya!");
+
+  } catch (error) {
+    setDriveStatus("Restore failed");
+    alert("Restore Error: " + error.message);
+  }
+}
