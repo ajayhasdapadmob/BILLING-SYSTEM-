@@ -1619,22 +1619,44 @@ async function getGoogleDriveToken() {
 
 /* CONNECT GOOGLE DRIVE */
 
-async function connectGoogleDrive() {
+async function checkGoogleDriveStatus() {
   try {
-    setDriveStatus("Connecting...");
+    const response = await fetch(
+      "https://intello-electric-backend.onrender.com/api/drive/status",
+      { cache: "no-store" }
+    );
 
-    await getGoogleDriveToken();
+    const result = await response.json();
 
-   localStorage.setItem("intelloDriveLinked", "yes");
-setDriveStatus("Connected");
-    alert("Google Drive connected successfully!");
+    if (!response.ok) {
+      throw new Error("Status check failed");
+    }
+
+    if (result.connected) {
+      setDriveStatus("Connected: " + result.email);
+      return true;
+    }
+
+    setDriveStatus("Not Connected");
+    return false;
 
   } catch (error) {
-    setDriveStatus("Connection failed");
-    alert("Google Drive Error: " + error.message);
+    setDriveStatus("Status check failed");
+    return false;
   }
 }
 
+async function connectGoogleDrive() {
+  setDriveStatus("Checking connection...");
+
+  const connected = await checkGoogleDriveStatus();
+
+  if (connected) {
+    alert("Google Drive already connected!");
+  } else {
+    alert("Google Drive connected nahi hai. Admin se connection check karein.");
+  }
+}
 /* BACKUP TO GOOGLE DRIVE */
 
 async function backupToGoogleDrive() {
