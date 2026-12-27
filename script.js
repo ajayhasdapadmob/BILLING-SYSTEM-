@@ -1186,9 +1186,68 @@ function printSalesReportDocument(title, bills, from, to) {
 
 /* FULL BACKUP PDF TABLES */
 
+
 function printBackupDocument(title, sections) {
   const body = sections.map(([heading, records]) => {
     const list = Array.isArray(records) ? records : [records || {}];
+
+    // Purchase payment history ko alag table mein dikhana
+    if (heading === "Purchases") {
+      const purchaseRows = list.map(p => `
+        <tr>
+          <td>${esc(p.date || "")}</td>
+          <td>${esc(p.supplier || "")}</td>
+          <td>${esc(p.billNo || "")}</td>
+          <td>${esc(p.qty ?? "")}</td>
+          <td>${esc(p.purchase ?? "")}</td>
+          <td>${esc(p.total ?? "")}</td>
+          <td>${esc(p.paid ?? "")}</td>
+          <td>${esc(p.due ?? "")}</td>
+        </tr>
+      `).join("");
+
+      const paymentRows = list.flatMap(p =>
+        (Array.isArray(p.payments) ? p.payments : []).map(pay => `
+          <tr>
+            <td>${esc(p.supplier || "")}</td>
+            <td>${esc(p.billNo || "")}</td>
+            <td>${esc(pay.date || "")}</td>
+            <td>${esc(pay.amount ?? "")}</td>
+            <td>${esc(pay.mode || "")}</td>
+            <td>${esc(pay.transaction || "")}</td>
+          </tr>
+        `)
+      ).join("");
+
+      return `
+        <h2>Purchases</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Supplier</th><th>Bill No.</th>
+              <th>Qty</th><th>Purchase</th><th>Total</th>
+              <th>Paid</th><th>Due</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${purchaseRows || `<tr><td colspan="8">No records</td></tr>`}
+          </tbody>
+        </table>
+
+        <h2>Supplier Payment History</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Supplier</th><th>Bill No.</th><th>Payment Date</th>
+              <th>Amount</th><th>Mode</th><th>Transaction ID</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${paymentRows || `<tr><td colspan="6">No payment records</td></tr>`}
+          </tbody>
+        </table>
+      `;
+    }
 
     const keys = [
       ...new Set(
@@ -1227,6 +1286,7 @@ function printBackupDocument(title, sections) {
 
   openPrintableDocument(title, body);
 }
+
 
 /* COMMON PDF PRINT WINDOW */
 
