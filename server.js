@@ -3,11 +3,14 @@ const express = require("express");
 const { Pool } = require("pg");
 const crypto = require("crypto");
 const cors = require("cors");
+const { isDeepStrictEqual } = require("util");
 
 const app = express();
 
 app.use(cors({
-  origin: "https://billing.intelloelectric.com"
+  origin: "https://billing.intelloelectric.com",
+  methods: ["GET", "POST", "PUT", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "x-migration-token"]
 }));
 
 app.use(express.json({ limit: "20mb" }));
@@ -24,13 +27,17 @@ const pool = new Pool({
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 const REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI;
+
 const ADMIN_USER = process.env.ADMIN_USER;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-const MIGRATION_TOKEN = process.env.MIGRATION_TOKEN;
 
-// Temporary OAuth state storage
+const MIGRATION_TOKEN = process.env.MIGRATION_TOKEN;
+const POS_SESSION_SECRET = process.env.POS_SESSION_SECRET;
+
 const oauthStates = new Map();
 
+
+// DATABASE INITIALIZATION
 async function initializeDatabase() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS google_drive_connection (
@@ -49,8 +56,16 @@ async function initializeDatabase() {
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  if (!POS_SESSION_SECRET || POS_SESSION_SECRET.length < 32) {
+    throw new Error("POS_SESSION_SECRET missing or too short");
+  }
+
+  console.log("Database initialized successfully");
 }
-// Protect the Google connection setup route
+
+
+// ADMIN AUTHENTICATION FOR GOOGLE SETUP
 function adminAuth(req, res, next) {
   const auth = req.headers.authorization || "";
 
@@ -59,31 +74,46 @@ function adminAuth(req, res, next) {
     return res.status(401).send("Admin login required");
   }
 
-  const decoded = Buffer.from(auth.slice(6), "base64").toString();
-  const separator = decoded.indexOf(":");
+  try {
+    const decoded = Buffer.from(
+      auth.slice(6),
+      "base64"
+    ).toString();
 
-  const username = decoded.slice(0, separator);
-  const password = decoded.slice(separator + 1);
+    const separator = decoded.indexOf(":");
 
-  if (
-    username !== ADMIN_USER ||
-    password !== ADMIN_PASSWORD ||
-    !ADMIN_USER ||
-    !ADMIN_PASSWORD
-  ) {
+    if (separator < 0) {
+      return res.status(403).send("Access denied");
+    }
+
+    const username = decoded.slice(0, separator);
+    const password = decoded.slice(separator + 1);
+
+    if (
+      !ADMIN_USER ||
+      !ADMIN_PASSWORD ||
+      username !== ADMIN_USER ||
+      password !== ADMIN_PASSWORD
+    ) {
+      return res.status(403).send("Access denied");
+    }
+
+    next();
+
+  } catch (error) {
     return res.status(403).send("Access denied");
   }
-
-  next();
 }
 
-// Start Google Drive connection
+
+// GOOGLE DRIVE CONNECTION
 app.get("/auth/google", adminAuth, (req, res) => {
-  if (!CLIENT_ID || !REDIRECT_URI) {
+  if (!CLIENT_ID || !CLIENT_SECRET || !REDIRECT_URI) {
     return res.status(500).send("Google OAuth settings missing");
   }
 
   const state = crypto.randomBytes(32).toString("hex");
+
   oauthStates.set(state, Date.now());
 
   const params = new URLSearchParams({
@@ -102,7 +132,8 @@ app.get("/auth/google", adminAuth, (req, res) => {
   );
 });
 
-// Google OAuth callback
+
+// GOOGLE OAUTH CALLBACK
 app.get("/auth/google/callback", async (req, res) => {
   try {
     const { code, state, error } = req.query;
@@ -147,9 +178,7 @@ app.get("/auth/google/callback", async (req, res) => {
     }
 
     if (!tokens.refresh_token) {
-      throw new Error(
-        "Refresh token nahi mila. Google consent dobara authorize karein."
-      );
+      throw new Error("Google refresh token nahi mila");
     }
 
     const userResponse = await fetch(
@@ -183,11 +212,12 @@ app.get("/auth/google/callback", async (req, res) => {
 
   } catch (error) {
     console.error("Google OAuth error:", error.message);
-    res.status(500).send("Google connection failed. Server logs check karein.");
+    res.status(500).send("Google connection failed");
   }
 });
 
-// Shared connection status for all devices
+
+// GOOGLE DRIVE STATUS
 app.get("/api/drive/status", async (req, res) => {
   try {
     const result = await pool.query(
@@ -207,26 +237,26 @@ app.get("/api/drive/status", async (req, res) => {
     });
 
   } catch (error) {
-    console.error(error);
+    console.error("Drive status error:", error.message);
     res.status(500).json({ error: "Status check failed" });
   }
 });
-// One-time secure POS data import
+
+
+// ONE-TIME OLD DATA IMPORT
 app.post("/api/admin/import", async (req, res) => {
-  const suppliedToken = req.get("x-migration-token") || "";
+  const supplied = Buffer.from(
+    req.get("x-migration-token") || ""
+  );
+
+  const expected = Buffer.from(MIGRATION_TOKEN || "");
 
   if (
     !MIGRATION_TOKEN ||
-    !suppliedToken ||
-    suppliedToken.length !== MIGRATION_TOKEN.length ||
-    !crypto.timingSafeEqual(
-      Buffer.from(suppliedToken),
-      Buffer.from(MIGRATION_TOKEN)
-    )
+    supplied.length !== expected.length ||
+    !crypto.timingSafeEqual(supplied, expected)
   ) {
-    return res.status(401).json({
-      error: "Unauthorized"
-    });
+    return res.status(401).json({ error: "Unauthorized" });
   }
 
   const input = req.body;
@@ -246,27 +276,33 @@ app.post("/api/admin/import", async (req, res) => {
   const data = {
     items: input.items,
     bills: input.bills,
-    customers: Array.isArray(input.customers) ? input.customers : [],
-    purchases: Array.isArray(input.purchases) ? input.purchases : [],
-    duePayments: Array.isArray(input.duePayments) ? input.duePayments : [],
-    operators: Array.isArray(input.operators) ? input.operators : [],
+    customers: Array.isArray(input.customers)
+      ? input.customers : [],
+    purchases: Array.isArray(input.purchases)
+      ? input.purchases : [],
+    duePayments: Array.isArray(input.duePayments)
+      ? input.duePayments : [],
+    operators: Array.isArray(input.operators)
+      ? input.operators : [],
     settings:
       input.settings &&
       typeof input.settings === "object" &&
       !Array.isArray(input.settings)
-        ? input.settings
-        : {}
+        ? input.settings : {}
   };
 
-  const client = await pool.connect();
+  let client;
   let transactionStarted = false;
 
   try {
+    client = await pool.connect();
+
     await client.query("BEGIN");
     transactionStarted = true;
 
-    // Prevent two import requests from running together
-    await client.query("SELECT pg_advisory_xact_lock(724190)");
+    await client.query(
+      "SELECT pg_advisory_xact_lock(724190)"
+    );
 
     const existing = await client.query(
       "SELECT id FROM pos_data WHERE id = 1"
@@ -282,7 +318,8 @@ app.post("/api/admin/import", async (req, res) => {
     }
 
     await client.query(
-      `INSERT INTO pos_data (id, data, version, updated_at)
+      `INSERT INTO pos_data
+       (id, data, version, updated_at)
        VALUES (1, $1::jsonb, 1, CURRENT_TIMESTAMP)`,
       [JSON.stringify(data)]
     );
@@ -304,29 +341,30 @@ app.post("/api/admin/import", async (req, res) => {
     });
 
   } catch (error) {
-    if (transactionStarted) {
+    if (transactionStarted && client) {
       await client.query("ROLLBACK").catch(() => {});
     }
 
     console.error("POS import error:", error.message);
 
     return res.status(500).json({
-      error: "Import failed. Existing data was not intentionally overwritten."
+      error: "Import failed"
     });
 
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
-// POS LOGIN AND SECURE SESSION
-const POS_SESSION_SECRET = process.env.POS_SESSION_SECRET;
 
+
+// CREATE POS SESSION TOKEN
 function createPosToken(operator) {
-  const payload = Buffer.from(JSON.stringify({
-    id: operator.id,
-    role: operator.role,
-    exp: Date.now() + 12 * 60 * 60 * 1000
-  })).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({
+      id: operator.id,
+      exp: Date.now() + 12 * 60 * 60 * 1000
+    })
+  ).toString("base64url");
 
   const signature = crypto
     .createHmac("sha256", POS_SESSION_SECRET)
@@ -336,14 +374,16 @@ function createPosToken(operator) {
   return payload + "." + signature;
 }
 
-function verifyPosToken(req, res, next) {
-  try {
-    if (!POS_SESSION_SECRET) {
-      return res.status(500).json({ error: "Session security not configured" });
-    }
 
-    const token = (req.headers.authorization || "").replace(/^Bearer /, "");
+// VERIFY POS SESSION AND CURRENT OPERATOR
+async function verifyPosToken(req, res, next) {
+  try {
+    const token = (
+      req.headers.authorization || ""
+    ).replace(/^Bearer /, "");
+
     const parts = token.split(".");
+
     if (parts.length !== 2) {
       return res.status(401).json({ error: "Login required" });
     }
@@ -366,24 +406,12 @@ function verifyPosToken(req, res, next) {
       Buffer.from(parts[0], "base64url").toString()
     );
 
-    if (!session.id || !session.exp || Date.now() > session.exp) {
+    if (
+      !session.id ||
+      !session.exp ||
+      Date.now() > session.exp
+    ) {
       return res.status(401).json({ error: "Session expired" });
-    }
-
-    req.posOperator = session;
-    next();
-  } catch (error) {
-    return res.status(401).json({ error: "Invalid session" });
-  }
-}
-
-// Operator login using imported PostgreSQL data
-app.post("/api/pos/login", async (req, res) => {
-  try {
-    const { id, pin } = req.body || {};
-
-    if (typeof id !== "string" || typeof pin !== "string") {
-      return res.status(400).json({ error: "Enter operator ID and PIN" });
     }
 
     const result = await pool.query(
@@ -395,17 +423,85 @@ app.post("/api/pos/login", async (req, res) => {
     }
 
     const operators = result.rows[0].data.operators || [];
-    const operator = operators.find(o =>
-      o.id === id && typeof o.pin === "string" &&
-      o.pin.length === pin.length &&
-      crypto.timingSafeEqual(Buffer.from(o.pin), Buffer.from(pin))
+
+    const operator = operators.find(
+      o => String(o.id) === String(session.id)
     );
 
     if (!operator) {
-      return res.status(401).json({ error: "Invalid ID/PIN" });
+      return res.status(401).json({
+        error: "Operator account not found"
+      });
+    }
+
+    req.posOperator = {
+      id: operator.id,
+      name: operator.name,
+      role: operator.role
+    };
+
+    next();
+
+  } catch (error) {
+    console.error("Session verification error:", error.message);
+    return res.status(401).json({ error: "Invalid session" });
+  }
+}
+
+
+// POS OPERATOR LOGIN
+app.post("/api/pos/login", async (req, res) => {
+  try {
+    const { id, pin } = req.body || {};
+
+    if (
+      typeof id !== "string" ||
+      typeof pin !== "string" ||
+      !id ||
+      !pin
+    ) {
+      return res.status(400).json({
+        error: "Enter operator ID and PIN"
+      });
+    }
+
+    const result = await pool.query(
+      "SELECT data FROM pos_data WHERE id = 1"
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "POS data not found"
+      });
+    }
+
+    const operators = result.rows[0].data.operators || [];
+
+    const operator = operators.find(o => {
+      if (
+        String(o.id) !== id ||
+        typeof o.pin !== "string"
+      ) {
+        return false;
+      }
+
+      const savedPin = Buffer.from(o.pin);
+      const enteredPin = Buffer.from(pin);
+
+      return (
+        savedPin.length === enteredPin.length &&
+        crypto.timingSafeEqual(savedPin, enteredPin)
+      );
+    });
+
+    if (!operator) {
+      return res.status(401).json({
+        error: "Invalid ID/PIN"
+      });
     }
 
     return res.json({
+      success: true,
       token: createPosToken(operator),
       operator: {
         id: operator.id,
@@ -413,13 +509,16 @@ app.post("/api/pos/login", async (req, res) => {
         role: operator.role
       }
     });
+
   } catch (error) {
     console.error("POS login error:", error.message);
-    return res.status(500).json({ error: "Login failed" });
+    res.status(500).json({ error: "Login failed" });
   }
 });
 
-// Read shared POS data
+
+// READ SHARED POS DATA
+// Operator PINs are never sent to the browser.
 app.get("/api/pos/data", verifyPosToken, async (req, res) => {
   try {
     const result = await pool.query(
@@ -427,36 +526,163 @@ app.get("/api/pos/data", verifyPosToken, async (req, res) => {
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({ error: "POS data not found" });
+      return res.status(404).json({
+        error: "POS data not found"
+      });
     }
 
+    const safeData = JSON.parse(
+      JSON.stringify(result.rows[0].data)
+    );
+
+    safeData.operators = (
+      safeData.operators || []
+    ).map(operator => {
+      const { pin, ...safeOperator } = operator;
+      return safeOperator;
+    });
+
     res.json({
-      data: result.rows[0].data,
+      data: safeData,
       version: result.rows[0].version,
       updatedAt: result.rows[0].updated_at
     });
+
   } catch (error) {
     console.error("POS read error:", error.message);
-    res.status(500).json({ error: "Could not read POS data" });
+    res.status(500).json({
+      error: "Could not read POS data"
+    });
   }
 });
 
-// Save shared POS data with version conflict protection
+
+// SAVE SHARED POS DATA
+// Only Admin can change operators and settings.
 app.put("/api/pos/data", verifyPosToken, async (req, res) => {
   const { data, version } = req.body || {};
 
   if (
-    !data || typeof data !== "object" || Array.isArray(data) ||
-    !Array.isArray(data.items) || !Array.isArray(data.bills) ||
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    !Array.isArray(data.items) ||
+    !Array.isArray(data.bills) ||
+    !Array.isArray(data.customers) ||
+    !Array.isArray(data.purchases) ||
+    !Array.isArray(data.duePayments) ||
+    !Array.isArray(data.operators) ||
+    !data.settings ||
+    typeof data.settings !== "object" ||
+    Array.isArray(data.settings) ||
     !Number.isInteger(version)
   ) {
-    return res.status(400).json({ error: "Invalid POS data or version" });
+    return res.status(400).json({
+      error: "Invalid or incomplete POS data"
+    });
   }
 
-  const client = await pool.connect();
+  let client;
+  let transactionStarted = false;
 
   try {
-    const result = await client.query(
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const currentResult = await client.query(
+      "SELECT data, version FROM pos_data WHERE id = 1 FOR UPDATE"
+    );
+
+    if (!currentResult.rows.length) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(404).json({
+        error: "POS data not found"
+      });
+    }
+
+    const currentData = currentResult.rows[0].data;
+    const currentOperators = currentData.operators || [];
+
+    const isAdmin =
+      String(req.posOperator.role || "").toLowerCase() === "admin";
+
+    // Preserve existing PINs.
+    // Only Admin may set a new PIN.
+    data.operators = data.operators.map(operator => {
+      const existing = currentOperators.find(
+        o => String(o.id) === String(operator.id)
+      );
+
+      if (existing) {
+        const newPin =
+          isAdmin &&
+          typeof operator.pin === "string" &&
+          operator.pin.length > 0
+            ? operator.pin
+            : existing.pin;
+
+        return {
+          ...operator,
+          pin: newPin
+        };
+      }
+
+      return operator;
+    });
+
+    // Require PIN for every new operator.
+    if (
+      data.operators.some(
+        o => !o || typeof o !== "object" ||
+        typeof o.pin !== "string" || !o.pin
+      )
+    ) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(400).json({
+        error: "Every operator must have a PIN"
+      });
+    }
+
+    // Non-admin cannot change operators or settings.
+    if (
+      !isAdmin &&
+      (
+        !isDeepStrictEqual(
+          data.operators,
+          currentOperators
+        ) ||
+        !isDeepStrictEqual(
+          data.settings,
+          currentData.settings
+        )
+      )
+    ) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(403).json({
+        error: "Only Admin can change operators or settings"
+      });
+    }
+
+    // Protect against another device saving newer data.
+    if (currentResult.rows[0].version !== version) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(409).json({
+        error: "Data changed on another device. Refresh before saving.",
+        currentVersion: currentResult.rows[0].version
+      });
+    }
+
+    const updated = await client.query(
       `UPDATE pos_data
        SET data = $1::jsonb,
            version = version + 1,
@@ -466,34 +692,57 @@ app.put("/api/pos/data", verifyPosToken, async (req, res) => {
       [JSON.stringify(data), version]
     );
 
-    if (!result.rows.length) {
-      const current = await client.query(
-        "SELECT version FROM pos_data WHERE id = 1"
-      );
+    if (!updated.rows.length) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(409).json({
-        error: "Data changed on another device. Refresh before saving.",
-        currentVersion: current.rows[0]?.version
+        error: "Data changed on another device. Refresh before saving."
       });
     }
 
-    res.json({
+    await client.query("COMMIT");
+    transactionStarted = false;
+
+    return res.json({
       success: true,
-      version: result.rows[0].version,
-      updatedAt: result.rows[0].updated_at
+      version: updated.rows[0].version,
+      updatedAt: updated.rows[0].updated_at
     });
+
   } catch (error) {
+    if (transactionStarted && client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
     console.error("POS save error:", error.message);
-    res.status(500).json({ error: "Could not save POS data" });
+
+    return res.status(500).json({
+      error: "Could not save POS data"
+    });
+
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
-// Start server
+
+
+// HEALTH CHECK
+app.get("/", (req, res) => {
+  res.json({
+    status: "online",
+    application: "INTELLO ELECTRIC Backend"
+  });
+});
+
+
+// START SERVER
 initializeDatabase()
   .then(() => {
     app.listen(PORT, () => {
-      console.log("INTELLO ELECTRIC Backend running on port " + PORT);
+      console.log(
+        "INTELLO ELECTRIC Backend running on port " + PORT
+      );
     });
   })
   .catch(error => {
