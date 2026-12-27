@@ -81,7 +81,38 @@
       </tbody>
     </table>
   </div>
+</section> 
+<section id="customerPaymentsPage" class="page">
+  <div class="page-title">
+    <div>
+      <h2>Customer Payment Slips</h2>
+      <p>All customer bill payment receipts</p>
+    </div>
+  </div>
+
+  <div class="panel table-container">
+    <h3>Customer Payment History</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Invoice No.</th>
+          <th>Customer</th>
+          <th>Mobile</th>
+          <th>Amount Received</th>
+          <th>Payment Mode</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="customerPaymentsBody">
+        <tr>
+          <td colspan="7" class="empty">No customer payment records</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </section>
+
 <section id="customersPage" class="page"><div class="page-title"><div><h2>Customers</h2><p>Database, history and credit</p></div><button class="primary" onclick="customerModal()">＋ Add Customer</button></div><div class="panel"><input id="customerSearch" placeholder="Search name/mobile" oninput="renderCustomers()"><div class="table-container"><table><thead><tr><th>Name</th><th>Mobile</th><th>Purchase</th><th>Due</th><th></th></tr></thead><tbody id="customersBody"></tbody></table></div></div></section>
 
 <section id="reportsPage" class="page"><div class="page-title"><div><h2>Reports</h2><p>Sales, payment, GST, profit and stock</p></div><button class="secondary" onclick="printReport()">🖨 Print</button></div><div class="panel report-form"><label>From<input id="reportFrom" type="date"></label><label>To<input id="reportTo" type="date"></label><button class="primary" onclick="reports()">Generate</button></div><div id="reportResult"></div></section>
