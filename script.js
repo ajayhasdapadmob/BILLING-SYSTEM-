@@ -1266,7 +1266,72 @@ if (heading === "Bills / Sales") {
     </table>
   `;
 }
+if (heading === "Due Payments") {
+  const dueBills = db.bills.filter(b => Number(b.due || 0) > 0);
 
+  const dueRows = dueBills.map(b => `
+    <tr>
+      <td>${esc(b.invoice || "")}</td>
+      <td>${esc(b.date ? new Date(b.date).toLocaleDateString("en-IN") : "")}</td>
+      <td>${esc(b.customerName || "")}</td>
+      <td>${esc(b.mobile || "")}</td>
+      <td>${esc(b.grand ?? 0)}</td>
+      <td>${esc(b.received ?? 0)}</td>
+      <td>${esc(b.due ?? 0)}</td>
+    </tr>
+  `).join("");
+
+  const totalDue = dueBills.reduce(
+    (sum, b) => sum + Number(b.due || 0), 0
+  );
+
+  return `
+    <h2>Customer Outstanding Due</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Invoice</th>
+          <th>Date</th>
+          <th>Customer</th>
+          <th>Mobile</th>
+          <th>Total</th>
+          <th>Received</th>
+          <th>Balance Due</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${dueRows || `<tr><td colspan="7">No outstanding due</td></tr>`}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th colspan="6">Total Outstanding</th>
+          <th>${esc(totalDue.toFixed(2))}</th>
+        </tr>
+      </tfoot>
+    </table>
+
+    <h2>Due Payment History</h2>
+    <p>Customer se receive kiye gaye due payments ka record:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Customer ID</th>
+          <th>Amount Received</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(Array.isArray(db.duePayments) ? db.duePayments : []).map(p => `
+          <tr>
+            <td>${esc(p.date || "")}</td>
+            <td>${esc(p.customerId || "")}</td>
+            <td>${esc(p.amount ?? 0)}</td>
+          </tr>
+        `).join("") || `<tr><td colspan="3">No payment history</td></tr>`}
+      </tbody>
+    </table>
+  `;
+}
     if (heading === "Purchases") {
       const purchaseRows = list.map(p => `
         <tr>
