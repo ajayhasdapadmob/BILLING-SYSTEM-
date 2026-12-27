@@ -25,8 +25,8 @@ const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1"
 }function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 window.login=login;
 function login(){let a=$("loginUser").value.trim(),b=$("loginPass").value.trim();op=db.operators.find(x=>x.id===a&&x.pin===b);if(!op){$("loginMessage").textContent="Invalid ID/PIN";return}sessionStorage.op=op.id;$("loginScreen").classList.add("hidden");$("app").classList.remove("hidden");$("operatorDisplay").textContent=`${op.name} (${op.role})`;refresh();newBill()}
-function logout(){sessionStorage.clear();location.reload()}function showPage(id,btn){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active-page"));$(id).classList.add("active-page");document.querySelectorAll(".nav-btn").forEach(x=>x.classList.remove("active"));if(btn)btn.classList.add("active");if(id==="dashboardPage")dashboard();if(id==="itemsPage")renderItems();if(id==="customersPage")renderCustomers();if(id==="customerPaymentsPage")renderCustomerPayments();if(id==="duesPage")renderDues();if(id==="settingsPage")renderSettings();if(id==="reportsPage"){if(!$("reportFrom").value){let d=new Date();d.setDate(1);$("reportFrom").value=d.toISOString().slice(0,10)}if(!$("reportTo").value)$("reportTo").value=today();reports()}}
-function refresh(){dashboard();renderItems();renderCustomers();renderDues();renderSettings();populateItems();populateCustomers();populatePurchaseItems();renderPurchases();renderCustomerPayments();$("shopTitle").textContent=db.settings.shop}
+function logout(){sessionStorage.clear();location.reload()}function showPage(id,btn){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active-page"));$(id).classList.add("active-page");document.querySelectorAll(".nav-btn").forEach(x=>x.classList.remove("active"));if(btn)btn.classList.add("active");if(id==="dashboardPage")dashboard();if(id==="itemsPage")renderItems();if(id==="customersPage")renderCustomers();if(id==="customerPaymentsPage")renderCustomerPayments();if(id==="purchasePaymentsPage")renderPurchasePayments();if(id==="duesPage")renderDues();if(id==="settingsPage")renderSettings();if(id==="reportsPage"){if(!$("reportFrom").value){let d=new Date();d.setDate(1);$("reportFrom").value=d.toISOString().slice(0,10)}if(!$("reportTo").value)$("reportTo").value=today();reports()}}
+function refresh(){dashboard();renderItems();renderCustomers();renderDues();renderSettings();populateItems();populateCustomers();populatePurchaseItems();renderPurchases();renderCustomerPayments();renderPurchasePayments();$("shopTitle").textContent=db.settings.shop}
 function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
 function populateItems(){$("itemSelect").innerHTML='<option value="">Select Item</option>'+db.items.map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join("")}function populateCustomers(){$("customerSelect").innerHTML='<option value="">Walk-in Customer</option>'+db.customers.map(c=>`<option value="${c.id}">${esc(c.name)} - ${esc(c.mobile)}</option>`).join("")}
 $("customerSelect").onchange=()=>{let c=db.customers.find(x=>x.id===$("customerSelect").value);if(c){$("billCustomerName").value=c.name;$("billCustomerMobile").value=c.mobile}};
@@ -265,6 +265,184 @@ function renderPurchases(){
 
     }).join("")||'<tr><td colspan="12" class="empty">No purchase records</td></tr>';
 
+}
+function renderPurchasePayments(){
+
+  const rows=[];
+
+  (db.purchases||[]).forEach(p=>{
+
+    const item=db.items.find(x=>x.id===p.itemId);
+
+    (p.payments||[]).forEach(payment=>{
+
+      rows.push({
+        p,
+        payment,
+        item
+      });
+
+    });
+
+  });
+
+  $("purchasePaymentsBody").innerHTML=rows
+    .reverse()
+    .map(({p,payment,item})=>`
+
+      <tr>
+        <td>${new Date(payment.date).toLocaleDateString()}</td>
+        <td>${esc(p.supplier||"-")}</td>
+        <td>${esc(p.billNo||"-")}</td>
+        <td>${esc(item?.name||"Item")}</td>
+        <td>${M(payment.amount)}</td>
+        <td>${esc(payment.mode||"-")}</td>
+        <td>${esc(payment.transaction||"-")}</td>
+        <td>
+          <button onclick="printPurchasePaymentSlip(
+            db.purchases.find(x=>x.id==='${p.id}'),
+            db.purchases.find(x=>x.id==='${p.id}').payments.find(x=>x.id==='${payment.id}')
+          )">Print</button>
+        </td>
+      </tr>
+
+    `).join("")||
+    '<tr><td colspan="8" class="empty">No payment records</td></tr>';
+
+}
+function addPurchasePayment(id){
+
+  const p=db.purchases.find(x=>x.id===id);
+
+  if(!p)return alert("Purchase not found");
+
+  const total=Number(p.total??(p.qty*p.purchase));
+  const paid=Number(p.paid||0);
+  const due=Number(p.due??(total-paid));
+
+  if(due<=0)return alert("This purchase is already fully paid");
+
+  const amount=Number(prompt("Enter payment amount. Due: "+M(due),""));
+
+  if(!Number.isFinite(amount)||amount<=0){
+    return alert("Enter valid payment amount");
+  }
+
+  if(amount>due){
+    return alert("Payment cannot be greater than due amount");
+  }
+
+  const mode=prompt("Payment Mode: Cash, UPI or Bank","Cash");
+
+  if(!mode)return;
+
+  const transaction=prompt("Transaction ID (Optional)","")||"";
+
+  const payment={
+    id:uid("PP"),
+    date:new Date().toISOString(),
+    amount,
+    mode:mode.trim(),
+    transaction:transaction.trim()
+  };
+
+  if(!Array.isArray(p.payments))p.payments=[];
+
+  p.payments.push(payment);
+
+  p.paid=paid+amount;
+  p.due=total-p.paid;
+
+  save();
+  refresh();
+
+  alert("Supplier payment saved successfully");
+
+  printPurchasePaymentSlip(p,payment);
+
+}
+function printPurchasePaymentSlip(p,payment){
+
+  if(!p||!payment)return alert("Payment record not found");
+
+  const item=db.items.find(x=>x.id===p.itemId);
+
+  const shop=db.settings.shop||"INTELLO ELECTRIC";
+  const address=db.settings.address||"";
+  const phone=db.settings.phone||"";
+
+  const win=window.open("","_blank");
+
+  if(!win)return alert("Please allow pop-ups to print");
+
+  win.document.write(`
+    <!doctype html>
+    <html>
+    <head>
+      <title>Supplier Payment Slip</title>
+      <style>
+        body{font-family:Arial,sans-serif;padding:20px;color:#111}
+        .slip{max-width:500px;margin:auto;border:1px solid #ddd;padding:20px}
+        h2{text-align:center;margin-bottom:5px}
+        p{text-align:center;margin:4px}
+        hr{border:0;border-top:1px dashed #888;margin:18px 0}
+        table{width:100%;border-collapse:collapse}
+        td{padding:9px 3px;border-bottom:1px solid #eee}
+        td:last-child{text-align:right;font-weight:bold}
+        .amount{font-size:22px}
+        .footer{text-align:center;margin-top:25px;font-size:12px}
+        @media print{button{display:none}}
+      </style>
+    </head>
+    <body>
+      <div class="slip">
+        <h2>${esc(shop)}</h2>
+        <p>${esc(address)}</p>
+        <p>${esc(phone)}</p>
+        <hr>
+        <h3 style="text-align:center">SUPPLIER PAYMENT RECEIPT</h3>
+        <table>
+          <tr><td>Receipt ID</td><td>${esc(payment.id)}</td></tr>
+          <tr><td>Date</td><td>${new Date(payment.date).toLocaleString()}</td></tr>
+          <tr><td>Supplier</td><td>${esc(p.supplier||"-")}</td></tr>
+          <tr><td>Purchase Bill No.</td><td>${esc(p.billNo||"-")}</td></tr>
+          <tr><td>Item</td><td>${esc(item?.name||"Item")}</td></tr>
+          <tr><td>Payment Mode</td><td>${esc(payment.mode||"-")}</td></tr>
+          <tr><td>Transaction ID</td><td>${esc(payment.transaction||"-")}</td></tr>
+          <tr><td class="amount">Amount Paid</td><td class="amount">${M(payment.amount)}</td></tr>
+        </table>
+        <div class="footer">
+          <p>Supplier payment received record</p>
+          <p>Thank you</p>
+        </div>
+      </div>
+      <script>
+        window.onload=function(){
+          window.print();
+        };
+      <\/script>
+    </body>
+    </html>
+  `);
+
+  win.document.close();
+
+}
+function printLastPurchaseSlip(id){
+
+  const p=db.purchases.find(x=>x.id===id);
+
+  if(!p)return alert("Purchase not found");
+
+  const payments=p.payments||[];
+
+  if(!payments.length){
+    return alert("No payment record available");
+  }
+
+  const payment=payments[payments.length-1];
+
+  printPurchasePaymentSlip(p,payment);
 }
 function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mobile:"",address:""};$("modalContent").innerHTML=`<h3>Customer</h3><div class="form-grid"><input id="cn" placeholder="Name" value="${esc(c.name)}"><input id="cm" placeholder="Mobile" value="${esc(c.mobile)}"><input id="ca" placeholder="Address" value="${esc(c.address)}"></div><br><button class="primary" onclick="saveCustomer('${id}')">Save</button>`;$("modal").classList.remove("hidden")}
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
