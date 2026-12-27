@@ -10,7 +10,7 @@ app.use(cors({
   origin: "https://billing.intelloelectric.com"
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: "20mb" }));
 
 const PORT = process.env.PORT || 3000;
 
@@ -26,6 +26,7 @@ const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 const REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI;
 const ADMIN_USER = process.env.ADMIN_USER;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const MIGRATION_TOKEN = process.env.MIGRATION_TOKEN;
 
 // Temporary OAuth state storage
 const oauthStates = new Map();
@@ -210,7 +211,113 @@ app.get("/api/drive/status", async (req, res) => {
     res.status(500).json({ error: "Status check failed" });
   }
 });
+// One-time secure POS data import
+app.post("/api/admin/import", async (req, res) => {
+  const suppliedToken = req.get("x-migration-token") || "";
 
+  if (
+    !MIGRATION_TOKEN ||
+    !suppliedToken ||
+    suppliedToken.length !== MIGRATION_TOKEN.length ||
+    !crypto.timingSafeEqual(
+      Buffer.from(suppliedToken),
+      Buffer.from(MIGRATION_TOKEN)
+    )
+  ) {
+    return res.status(401).json({
+      error: "Unauthorized"
+    });
+  }
+
+  const input = req.body;
+
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    !Array.isArray(input.items) ||
+    !Array.isArray(input.bills)
+  ) {
+    return res.status(400).json({
+      error: "Invalid backup data"
+    });
+  }
+
+  const data = {
+    items: input.items,
+    bills: input.bills,
+    customers: Array.isArray(input.customers) ? input.customers : [],
+    purchases: Array.isArray(input.purchases) ? input.purchases : [],
+    duePayments: Array.isArray(input.duePayments) ? input.duePayments : [],
+    operators: Array.isArray(input.operators) ? input.operators : [],
+    settings:
+      input.settings &&
+      typeof input.settings === "object" &&
+      !Array.isArray(input.settings)
+        ? input.settings
+        : {}
+  };
+
+  const client = await pool.connect();
+  let transactionStarted = false;
+
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    // Prevent two import requests from running together
+    await client.query("SELECT pg_advisory_xact_lock(724190)");
+
+    const existing = await client.query(
+      "SELECT id FROM pos_data WHERE id = 1"
+    );
+
+    if (existing.rows.length > 0) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+
+      return res.status(409).json({
+        error: "Data already imported. Existing data was not changed."
+      });
+    }
+
+    await client.query(
+      `INSERT INTO pos_data (id, data, version, updated_at)
+       VALUES (1, $1::jsonb, 1, CURRENT_TIMESTAMP)`,
+      [JSON.stringify(data)]
+    );
+
+    await client.query("COMMIT");
+    transactionStarted = false;
+
+    return res.json({
+      success: true,
+      message: "POS data imported successfully",
+      counts: {
+        items: data.items.length,
+        bills: data.bills.length,
+        customers: data.customers.length,
+        purchases: data.purchases.length,
+        duePayments: data.duePayments.length,
+        operators: data.operators.length
+      }
+    });
+
+  } catch (error) {
+    if (transactionStarted) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
+    console.error("POS import error:", error.message);
+
+    return res.status(500).json({
+      error: "Import failed. Existing data was not intentionally overwritten."
+    });
+
+  } finally {
+    client.release();
+  }
+});
 // Start server
 initializeDatabase()
   .then(() => {
