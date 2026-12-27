@@ -1192,6 +1192,81 @@ function printBackupDocument(title, sections) {
     const list = Array.isArray(records) ? records : [records || {}];
 
     // Purchase payment history ko alag table mein dikhana
+  
+if (heading === "Bills / Sales") {
+  const billRows = list.map(b => {
+    const billDate = b.date
+      ? new Date(b.date).toLocaleDateString("en-IN")
+      : "";
+
+    return `
+      <tr>
+        <td>${esc(b.invoice || "")}</td>
+        <td>${esc(billDate)}</td>
+        <td>${esc(b.customerName || "")}</td>
+        <td>${esc(b.mobile || "")}</td>
+        <td>${esc(b.sub ?? 0)}</td>
+        <td>${esc(b.itemDiscount ?? 0)}</td>
+        <td>${esc(b.gst ?? 0)}</td>
+        <td>${esc(b.grand ?? 0)}</td>
+        <td>${esc(b.received ?? 0)}</td>
+        <td>${esc(b.due ?? 0)}</td>
+      </tr>
+    `;
+  }).join("");
+
+  const itemRows = list.flatMap(b =>
+    (Array.isArray(b.items) ? b.items : []).map(item => {
+      const product = db.items.find(x => x.id === item.itemId);
+
+      return `
+        <tr>
+          <td>${esc(b.invoice || "")}</td>
+          <td>${esc(product?.name || "Unknown Item")}</td>
+          <td>${esc(product?.modelName || "")}</td>
+          <td>${esc(item.qty ?? 0)}</td>
+          <td>${esc(item.rate ?? 0)}</td>
+          <td>${esc(item.discount ?? 0)}%</td>
+          <td>${esc(item.gst ?? 0)}%</td>
+          <td>${esc(item.deliveryDate || "")}</td>
+          <td>${esc(item.guarantee || "")}</td>
+        </tr>
+      `;
+    })
+  ).join("");
+
+  return `
+    <h2>Bills / Sales Summary</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Invoice</th><th>Date</th><th>Customer</th>
+          <th>Mobile</th><th>Subtotal</th><th>Discount</th>
+          <th>GST</th><th>Grand Total</th>
+          <th>Received</th><th>Due</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${billRows || `<tr><td colspan="10">No records</td></tr>`}
+      </tbody>
+    </table>
+
+    <h2>Invoice Item Details</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Invoice</th><th>Item</th><th>Model</th>
+          <th>Qty</th><th>Rate</th><th>Discount</th>
+          <th>GST</th><th>Delivery Date</th><th>Guarantee</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${itemRows || `<tr><td colspan="9">No item records</td></tr>`}
+      </tbody>
+    </table>
+  `;
+}
+
     if (heading === "Purchases") {
       const purchaseRows = list.map(p => `
         <tr>
