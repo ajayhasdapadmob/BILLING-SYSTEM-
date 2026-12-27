@@ -146,9 +146,37 @@ function billMarkup(b){
 function printBill(b){
     let w=window.open("","_blank");
     if(!w)return alert("Allow popups");
-    const width=db.settings.printer||"58";
+    const width=["58","80","A4"].includes(String(db.settings.printer).toUpperCase())
+  ?String(db.settings.printer).toUpperCase()
+  :"58";
+
+const pageSize=width==="A4"?"A4 portrait":width+"mm auto";
+const paperWidth=width==="A4"?"210mm":width+"mm";
     w.document.write(`<!doctype html><html><head><meta charset="UTF-8"><title>${esc(b.invoice||"Invoice")}</title><style>
-        *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif}.print-sheet{margin:0 auto;padding:10px}.print-header{display:flex;align-items:flex-start;gap:8px;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:8px}.print-logo{width:42px;height:42px;object-fit:contain}.shop-block{flex:1;text-align:center;font-size:10px;line-height:1.35}.shop-block h1{font-size:18px;margin:0 0 2px}.invoice-badge{display:flex;flex-direction:column;text-align:right;font-size:9px;white-space:nowrap}.invoice-badge b{font-size:10px}.print-meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:9px;margin-bottom:8px}.print-meta div{display:flex;flex-direction:column}.print-meta b{font-size:8px;text-transform:uppercase}.print-items{width:100%;border-collapse:collapse;font-size:9px}.print-items th{border-top:1px solid #111;border-bottom:1px solid #111;padding:4px 2px}.print-items td{border-bottom:1px dotted #777;padding:4px 2px;vertical-align:top}.authorization-block{text-align:right;margin-top:18px;padding-top:6px}.authorization-title{font-weight:bold;font-size:10px;text-transform:none;margin-bottom:3px}.authorization-signature{display:block;width:100px;height:auto;max-height:70px;object-fit:contain;margin:0 0 0 auto}.item-name{max-width:110px}.item-name small,.print-items td small{display:block;font-size:7px;color:#555}.center{text-align:center}.right{text-align:right}.print-summary{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:9px}.summary-left{flex:1;line-height:1.5}.totals-box{min-width:145px}.totals-box div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}.totals-box .grand{border-top:2px solid #111;border-bottom:2px solid #111;font-size:12px;padding:5px 0;margin:3px 0}.totals-box .due{font-weight:bold}.print-footer{text-align:center;border-top:1px solid #111;margin-top:10px;padding-top:7px;font-size:9px}.print-footer span{display:block;font-size:7px;margin-top:2px}.print-58{width:58mm}.print-58 .rate,.print-58 .mrp,.print-58 .delivery,.print-58 .guarantee,.print-58 .disc,.print-58 .gst{display:none}.print-58 .print-items th:first-child,.print-58 .print-items td:first-child{width:58%}.print-58 .print-summary{display:block}.print-58 .totals-box{margin-left:auto;width:100%}.print-58 .print-header{display:block;text-align:center}.print-58 .print-logo{display:block;margin:0 auto 3px}.print-58 .invoice-badge{display:block;text-align:center;margin-top:3px}.print-58 .print-meta{grid-template-columns:1fr 1fr}.print-80{width:80mm}.print-80 .print-items{font-size:9px}.print-80 .print-header{align-items:center}.print-A4{width:210mm;padding:14mm}.print-A4 .shop-block h1{font-size:24px}.print-A4 .print-meta{font-size:11px;gap:7px 18px}.print-A4 .print-meta>div:nth-child(2),.print-A4 .print-meta>div:nth-child(4){text-align:right;align-items:flex-end}.print-A4 .print-items{font-size:11px}.print-A4 .print-items th,.print-A4 .print-items td{padding:7px 5px}.print-A4 .print-summary{font-size:11px}.print-A4 .totals-box{min-width:220px}.print-A4 .grand{font-size:15px}@page{margin:0}.print-58{page-break-after:auto}@media print{body{margin:0}.print-sheet{box-shadow:none}}
+        *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif}.print-sheet{margin:0 auto;padding:10px}.print-header{display:flex;align-items:flex-start;gap:8px;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:8px}.print-logo{width:42px;height:42px;object-fit:contain}.shop-block{flex:1;text-align:center;font-size:10px;line-height:1.35}.shop-block h1{font-size:18px;margin:0 0 2px}.invoice-badge{display:flex;flex-direction:column;text-align:right;font-size:9px;white-space:nowrap}.invoice-badge b{font-size:10px}.print-meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:9px;margin-bottom:8px}.print-meta div{display:flex;flex-direction:column}.print-meta b{font-size:8px;text-transform:uppercase}.print-items{width:100%;border-collapse:collapse;font-size:9px}.print-items th{border-top:1px solid #111;border-bottom:1px solid #111;padding:4px 2px}.print-items td{border-bottom:1px dotted #777;padding:4px 2px;vertical-align:top}.authorization-block{text-align:right;margin-top:18px;padding-top:6px}.authorization-title{font-weight:bold;font-size:10px;text-transform:none;margin-bottom:3px}.authorization-signature{display:block;width:100px;height:auto;max-height:70px;object-fit:contain;margin:0 0 0 auto}.item-name{max-width:110px}.item-name small,.print-items td small{display:block;font-size:7px;color:#555}.center{text-align:center}.right{text-align:right}.print-summary{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:9px}.summary-left{flex:1;line-height:1.5}.totals-box{min-width:145px}.totals-box div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}.totals-box .grand{border-top:2px solid #111;border-bottom:2px solid #111;font-size:12px;padding:5px 0;margin:3px 0}.totals-box .due{font-weight:bold}.print-footer{text-align:center;border-top:1px solid #111;margin-top:10px;padding-top:7px;font-size:9px}.print-footer span{display:block;font-size:7px;margin-top:2px}.print-58{width:58mm;padding:3mm;box-sizing:border-box}
+.print-58 .rate,.print-58 .mrp,.print-58 .delivery,.print-58 .guarantee,.print-58 .disc,.print-58 .gst{display:none}
+.print-58 .print-items th:first-child,.print-58 .print-items td:first-child{width:58%}
+.print-58 .print-summary{display:block}
+.print-58 .totals-box{margin-left:auto;width:100%}
+.print-58 .print-header{display:block;text-align:center}
+.print-58 .print-logo{display:block;margin:0 auto 3px}
+.print-58 .invoice-badge{display:block;text-align:center;margin-top:3px}
+.print-58 .print-meta{grid-template-columns:1fr 1fr}
+
+.print-80{width:80mm;padding:3mm;box-sizing:border-box}
+.print-80 .print-items{font-size:9px}
+.print-80 .print-header{align-items:center}
+
+.print-A4{width:210mm;padding:14mm;box-sizing:border-box}
+
+html,body{
+  width:${paperWidth};
+  margin:0;
+  padding:0;
+}.print-A4 .shop-block h1{font-size:24px}.print-A4 .print-meta{font-size:11px;gap:7px 18px}.print-A4 .print-meta>div:nth-child(2),.print-A4 .print-meta>div:nth-child(4){text-align:right;align-items:flex-end}.print-A4 .print-items{font-size:11px}.print-A4 .print-items th,.print-A4 .print-items td{padding:7px 5px}.print-A4 .print-summary{font-size:11px}.print-A4 .totals-box{min-width:220px}.print-A4 .grand{font-size:15px}@page{
+  size:${pageSize};
+  margin:0;
+}.print-58{page-break-after:auto}@media print{body{margin:0}.print-sheet{box-shadow:none}}
     </style></head><body>${billMarkup(b)}</body></html>`);
     w.document.close();
     setTimeout(()=>w.print(),350);
@@ -619,7 +647,13 @@ function printCustomerPaymentSlip(id){
   const b=(db.bills||[]).find(x=>x.id===id);
 
   if(!b)return alert("Payment record not found");
+    const width=["58","80","A4"].includes(String(db.settings.printer||"58").toUpperCase())
+    ?String(db.settings.printer||"58").toUpperCase()
+    :"58";
 
+  const pageSize=width==="A4"?"A4 portrait":width+"mm auto";
+  const paperWidth=width==="A4"?"210mm":width+"mm";
+  const padding=width==="A4"?"14mm":"3mm";
   const w=window.open("","_blank");
   if(!w)return alert("Please allow popups to print receipt");
 
@@ -637,8 +671,26 @@ function printCustomerPaymentSlip(id){
       <meta charset="UTF-8">
       <title>Payment Receipt</title>
       <style>
-        body{font-family:Arial,sans-serif;padding:20px;color:#111}
-        .receipt{max-width:350px;margin:auto;border:1px solid #ddd;padding:18px}
+        @page{size:${pageSize};margin:0}
+
+html,body{
+  width:${paperWidth};
+  margin:0;
+  padding:0;
+}
+
+body{
+  font-family:Arial,sans-serif;
+  color:#111;
+}
+
+.receipt{
+  width:100%;
+  max-width:none;
+  margin:0;
+  border:0;
+  padding:${padding};
+}
         h2,h3,p{text-align:center;margin:8px 0}
         .line{border-top:1px dashed #555;margin:12px 0}
         .row{display:flex;justify-content:space-between;margin:9px 0}
