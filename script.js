@@ -361,15 +361,25 @@ function addPurchasePayment(id){
   printPurchasePaymentSlip(p,payment);
 
 }
+
 function printPurchasePaymentSlip(p,payment){
 
   if(!p||!payment)return alert("Payment record not found");
 
   const item=db.items.find(x=>x.id===p.itemId);
 
-  const shop=db.settings.shop||"INTELLO ELECTRIC";
+  const shop=db.settings.shop||"AROMATIC POS";
   const address=db.settings.address||"";
   const phone=db.settings.phone||"";
+
+  // Saved printer setting
+  const printer=String(db.settings.printer||"58").toUpperCase();
+
+  const width=["58","80","A4"].includes(printer)?printer:"58";
+
+  const pageSize=width==="A4"?"A4 portrait":width+"mm auto";
+  const paperWidth=width==="A4"?"210mm":width+"mm";
+  const padding=width==="A4"?"14mm":"3mm";
 
   const win=window.open("","_blank");
 
@@ -379,54 +389,185 @@ function printPurchasePaymentSlip(p,payment){
     <!doctype html>
     <html>
     <head>
+      <meta charset="UTF-8">
       <title>Supplier Payment Slip</title>
+
       <style>
-        body{font-family:Arial,sans-serif;padding:20px;color:#111}
-        .slip{max-width:500px;margin:auto;border:1px solid #ddd;padding:20px}
-        h2{text-align:center;margin-bottom:5px}
-        p{text-align:center;margin:4px}
-        hr{border:0;border-top:1px dashed #888;margin:18px 0}
-        table{width:100%;border-collapse:collapse}
-        td{padding:9px 3px;border-bottom:1px solid #eee}
-        td:last-child{text-align:right;font-weight:bold}
-        .amount{font-size:22px}
-        .footer{text-align:center;margin-top:25px;font-size:12px}
-        @media print{button{display:none}}
+        *{box-sizing:border-box}
+
+        @page{
+          size:${pageSize};
+          margin:0;
+        }
+
+        html,body{
+          margin:0;
+          padding:0;
+          width:${paperWidth};
+          background:#fff;
+          color:#111;
+          font-family:Arial,sans-serif;
+        }
+
+        .slip{
+          width:100%;
+          padding:${padding};
+          margin:0 auto;
+          border:1px solid #ddd;
+        }
+
+        h2{
+          text-align:center;
+          font-size:${width==="A4"?"23px":"16px"};
+          margin:0 0 5px;
+          overflow-wrap:anywhere;
+        }
+
+        .shop-info{
+          text-align:center;
+          font-size:${width==="A4"?"12px":"10px"};
+          line-height:1.5;
+        }
+
+        h3{
+          text-align:center;
+          font-size:${width==="A4"?"16px":"12px"};
+          margin:14px 0;
+        }
+
+        hr{
+          border:0;
+          border-top:1px dashed #888;
+          margin:12px 0;
+        }
+
+        table{
+          width:100%;
+          border-collapse:collapse;
+          table-layout:fixed;
+          font-size:${width==="A4"?"12px":"10px"};
+        }
+
+        td{
+          padding:${width==="A4"?"9px 5px":"6px 2px"};
+          border-bottom:1px solid #eee;
+          overflow-wrap:anywhere;
+          vertical-align:top;
+        }
+
+        td:first-child{
+          width:43%;
+        }
+
+        td:last-child{
+          text-align:right;
+          font-weight:bold;
+        }
+
+        .amount{
+          font-size:${width==="A4"?"18px":"14px"};
+          font-weight:bold;
+        }
+
+        .footer{
+          text-align:center;
+          margin-top:20px;
+          font-size:${width==="A4"?"12px":"10px"};
+        }
+
+        @media print{
+          html,body{
+            width:${paperWidth};
+            margin:0;
+            padding:0;
+          }
+
+          .slip{
+            border:0;
+          }
+        }
       </style>
     </head>
+
     <body>
+
       <div class="slip">
+
         <h2>${esc(shop)}</h2>
-        <p>${esc(address)}</p>
-        <p>${esc(phone)}</p>
+
+        <div class="shop-info">
+          ${address?`<div>${esc(address)}</div>`:""}
+          ${phone?`<div>Mobile: ${esc(phone)}</div>`:""}
+          ${db.settings.gstin?`<div>GSTIN: ${esc(db.settings.gstin)}</div>`:""}
+        </div>
+
         <hr>
-        <h3 style="text-align:center">SUPPLIER PAYMENT RECEIPT</h3>
+
+        <h3>SUPPLIER PAYMENT RECEIPT</h3>
+
         <table>
-          <tr><td>Receipt ID</td><td>${esc(payment.id)}</td></tr>
-          <tr><td>Date</td><td>${new Date(payment.date).toLocaleString()}</td></tr>
-          <tr><td>Supplier</td><td>${esc(p.supplier||"-")}</td></tr>
-          <tr><td>Purchase Bill No.</td><td>${esc(p.billNo||"-")}</td></tr>
-          <tr><td>Item</td><td>${esc(item?.name||"Item")}</td></tr>
-          <tr><td>Payment Mode</td><td>${esc(payment.mode||"-")}</td></tr>
-          <tr><td>Transaction ID</td><td>${esc(payment.transaction||"-")}</td></tr>
-          <tr><td class="amount">Amount Paid</td><td class="amount">${M(payment.amount)}</td></tr>
+          <tr>
+            <td>Receipt ID</td>
+            <td>${esc(payment.id)}</td>
+          </tr>
+
+          <tr>
+            <td>Date</td>
+            <td>${new Date(payment.date).toLocaleString()}</td>
+          </tr>
+
+          <tr>
+            <td>Supplier</td>
+            <td>${esc(p.supplier||"-")}</td>
+          </tr>
+
+          <tr>
+            <td>Purchase Bill No.</td>
+            <td>${esc(p.billNo||"-")}</td>
+          </tr>
+
+          <tr>
+            <td>Item</td>
+            <td>${esc(item?.name||"Item")}</td>
+          </tr>
+
+          <tr>
+            <td>Quantity</td>
+            <td>${esc(p.qty)}</td>
+          </tr>
+
+          <tr>
+            <td>Payment Mode</td>
+            <td>${esc(payment.mode||"-")}</td>
+          </tr>
+
+          <tr>
+            <td>Transaction ID</td>
+            <td>${esc(payment.transaction||"-")}</td>
+          </tr>
+
+          <tr>
+            <td class="amount">Amount Paid</td>
+            <td class="amount">${M(payment.amount)}</td>
+          </tr>
         </table>
+
         <div class="footer">
-          <p>Supplier payment received record</p>
+          <p>Supplier payment record</p>
           <p>Thank you</p>
         </div>
+
       </div>
+
       <script>
-        window.onload=function(){
-          window.print();
-        };
+        window.onload=()=>setTimeout(()=>window.print(),300);
       <\/script>
+
     </body>
     </html>
   `);
 
   win.document.close();
-
 }
 function printLastPurchaseSlip(id){
 
