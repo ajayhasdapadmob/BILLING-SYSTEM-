@@ -318,6 +318,177 @@ app.post("/api/admin/import", async (req, res) => {
     client.release();
   }
 });
+// POS LOGIN AND SECURE SESSION
+const POS_SESSION_SECRET = process.env.POS_SESSION_SECRET;
+
+function createPosToken(operator) {
+  const payload = Buffer.from(JSON.stringify({
+    id: operator.id,
+    role: operator.role,
+    exp: Date.now() + 12 * 60 * 60 * 1000
+  })).toString("base64url");
+
+  const signature = crypto
+    .createHmac("sha256", POS_SESSION_SECRET)
+    .update(payload)
+    .digest("base64url");
+
+  return payload + "." + signature;
+}
+
+function verifyPosToken(req, res, next) {
+  try {
+    if (!POS_SESSION_SECRET) {
+      return res.status(500).json({ error: "Session security not configured" });
+    }
+
+    const token = (req.headers.authorization || "").replace(/^Bearer /, "");
+    const parts = token.split(".");
+    if (parts.length !== 2) {
+      return res.status(401).json({ error: "Login required" });
+    }
+
+    const expected = crypto
+      .createHmac("sha256", POS_SESSION_SECRET)
+      .update(parts[0])
+      .digest();
+
+    const supplied = Buffer.from(parts[1], "base64url");
+
+    if (
+      supplied.length !== expected.length ||
+      !crypto.timingSafeEqual(supplied, expected)
+    ) {
+      return res.status(401).json({ error: "Invalid session" });
+    }
+
+    const session = JSON.parse(
+      Buffer.from(parts[0], "base64url").toString()
+    );
+
+    if (!session.id || !session.exp || Date.now() > session.exp) {
+      return res.status(401).json({ error: "Session expired" });
+    }
+
+    req.posOperator = session;
+    next();
+  } catch (error) {
+    return res.status(401).json({ error: "Invalid session" });
+  }
+}
+
+// Operator login using imported PostgreSQL data
+app.post("/api/pos/login", async (req, res) => {
+  try {
+    const { id, pin } = req.body || {};
+
+    if (typeof id !== "string" || typeof pin !== "string") {
+      return res.status(400).json({ error: "Enter operator ID and PIN" });
+    }
+
+    const result = await pool.query(
+      "SELECT data FROM pos_data WHERE id = 1"
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({ error: "POS data not found" });
+    }
+
+    const operators = result.rows[0].data.operators || [];
+    const operator = operators.find(o =>
+      o.id === id && typeof o.pin === "string" &&
+      o.pin.length === pin.length &&
+      crypto.timingSafeEqual(Buffer.from(o.pin), Buffer.from(pin))
+    );
+
+    if (!operator) {
+      return res.status(401).json({ error: "Invalid ID/PIN" });
+    }
+
+    return res.json({
+      token: createPosToken(operator),
+      operator: {
+        id: operator.id,
+        name: operator.name,
+        role: operator.role
+      }
+    });
+  } catch (error) {
+    console.error("POS login error:", error.message);
+    return res.status(500).json({ error: "Login failed" });
+  }
+});
+
+// Read shared POS data
+app.get("/api/pos/data", verifyPosToken, async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT data, version, updated_at FROM pos_data WHERE id = 1"
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({ error: "POS data not found" });
+    }
+
+    res.json({
+      data: result.rows[0].data,
+      version: result.rows[0].version,
+      updatedAt: result.rows[0].updated_at
+    });
+  } catch (error) {
+    console.error("POS read error:", error.message);
+    res.status(500).json({ error: "Could not read POS data" });
+  }
+});
+
+// Save shared POS data with version conflict protection
+app.put("/api/pos/data", verifyPosToken, async (req, res) => {
+  const { data, version } = req.body || {};
+
+  if (
+    !data || typeof data !== "object" || Array.isArray(data) ||
+    !Array.isArray(data.items) || !Array.isArray(data.bills) ||
+    !Number.isInteger(version)
+  ) {
+    return res.status(400).json({ error: "Invalid POS data or version" });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    const result = await client.query(
+      `UPDATE pos_data
+       SET data = $1::jsonb,
+           version = version + 1,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = 1 AND version = $2
+       RETURNING version, updated_at`,
+      [JSON.stringify(data), version]
+    );
+
+    if (!result.rows.length) {
+      const current = await client.query(
+        "SELECT version FROM pos_data WHERE id = 1"
+      );
+
+      return res.status(409).json({
+        error: "Data changed on another device. Refresh before saving.",
+        currentVersion: current.rows[0]?.version
+      });
+    }
+
+    res.json({
+      success: true,
+      version: result.rows[0].version,
+      updatedAt: result.rows[0].updated_at
+    });
+  } catch (error) {
+    console.error("POS save error:", error.message);
+    res.status(500).json({ error: "Could not save POS data" });
+  } finally {
+    client.release();
+  }
+});
 // Start server
 initializeDatabase()
   .then(() => {
