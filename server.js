@@ -39,8 +39,16 @@ async function initializeDatabase() {
       connected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
-}
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pos_data (
+      id INTEGER PRIMARY KEY,
+      data JSONB NOT NULL,
+      version INTEGER DEFAULT 1,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
 // Protect the Google connection setup route
 function adminAuth(req, res, next) {
   const auth = req.headers.authorization || "";
