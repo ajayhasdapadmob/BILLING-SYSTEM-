@@ -616,12 +616,12 @@ function printLastPurchaseSlip(id){
 function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mobile:"",address:""};$("modalContent").innerHTML=`<h3>Customer</h3><div class="form-grid"><input id="cn" placeholder="Name" value="${esc(c.name)}"><input id="cm" placeholder="Mobile" value="${esc(c.mobile)}"><input id="ca" placeholder="Address" value="${esc(c.address)}"></div><br><button class="primary" onclick="saveCustomer('${id}')">Save</button>`;$("modal").classList.remove("hidden")}
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
 function renderCustomers(){let q=($("customerSearch")?.value||"").toLowerCase();$("customersBody").innerHTML=db.customers.filter(c=>(c.name+c.mobile).toLowerCase().includes(q)).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.totalPurchase)}</td><td>${M(c.due)}</td><td><button onclick="customerModal('${c.id}')">Edit</button></td></tr>`).join("")} 
+
 function renderCustomerPayments(){
   const body=$("customerPaymentsBody");
   if(!body)return;
 
   const rows=(db.bills||[])
-    .filter(b=>true)
     .slice()
     .reverse();
 
@@ -634,7 +634,8 @@ function renderCustomerPayments(){
       <td>${M(b.received)}</td>
       <td>${esc(b.payment||"-")}</td>
       <td>
-        <button class="secondary" onclick="printCustomerPaymentSlip('${b.id}')">
+        <button class="secondary"
+          onclick="printBill(db.bills.find(x=>x.id==='${b.id}'))">
           Print
         </button>
       </td>
