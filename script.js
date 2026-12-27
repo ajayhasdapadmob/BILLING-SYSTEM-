@@ -268,7 +268,34 @@ function renderPurchases(){
 }
 function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mobile:"",address:""};$("modalContent").innerHTML=`<h3>Customer</h3><div class="form-grid"><input id="cn" placeholder="Name" value="${esc(c.name)}"><input id="cm" placeholder="Mobile" value="${esc(c.mobile)}"><input id="ca" placeholder="Address" value="${esc(c.address)}"></div><br><button class="primary" onclick="saveCustomer('${id}')">Save</button>`;$("modal").classList.remove("hidden")}
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
-function renderCustomers(){let q=($("customerSearch")?.value||"").toLowerCase();$("customersBody").innerHTML=db.customers.filter(c=>(c.name+c.mobile).toLowerCase().includes(q)).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.totalPurchase)}</td><td>${M(c.due)}</td><td><button onclick="customerModal('${c.id}')">Edit</button></td></tr>`).join("")}
+function renderCustomers(){let q=($("customerSearch")?.value||"").toLowerCase();$("customersBody").innerHTML=db.customers.filter(c=>(c.name+c.mobile).toLowerCase().includes(q)).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.totalPurchase)}</td><td>${M(c.due)}</td><td><button onclick="customerModal('${c.id}')">Edit</button></td></tr>`).join("")} 
+function renderCustomerPayments(){
+  const body=$("customerPaymentsBody");
+  if(!body)return;
+
+  const rows=(db.bills||[])
+    .filter(b=>Number(b.received||0)>0)
+    .slice()
+    .reverse();
+
+  body.innerHTML=rows.map(b=>`
+    <tr>
+      <td>${new Date(b.date).toLocaleString()}</td>
+      <td>${esc(b.invoice||"-")}</td>
+      <td>${esc(b.customerName||"Walk-in Customer")}</td>
+      <td>${esc(b.mobile||"-")}</td>
+      <td>${M(b.received)}</td>
+      <td>${esc(b.payment||"-")}</td>
+      <td>
+        <button class="secondary" onclick="printCustomerPaymentSlip('${b.id}')">
+          Print
+        </button>
+      </td>
+    </tr>
+  `).join("") || `
+    <tr><td colspan="7" class="empty">No customer payment records</td></tr>
+  `;
+}
 function renderDues(){$("duesBody").innerHTML=db.customers.filter(c=>c.due>0).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.due)}</td><td><button onclick="receiveDue('${c.id}')">Receive</button></td></tr>`).join("")||'<tr><td colspan="4">No due</td></tr>'}function receiveDue(id){let c=db.customers.find(x=>x.id===id),a=+(prompt(`Due ${M(c.due)}. Amount received:`)||0);if(a>0){c.due=Math.max(0,c.due-a);db.duePayments.push({date:new Date().toISOString(),customerId:id,amount:a});save();refresh()}}
 function reports(){
   let f=$("reportFrom").value,
