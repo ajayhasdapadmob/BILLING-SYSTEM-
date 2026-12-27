@@ -1625,7 +1625,8 @@ async function connectGoogleDrive() {
 
     await getGoogleDriveToken();
 
-    setDriveStatus("Connected successfully");
+   localStorage.setItem("intelloDriveLinked", "yes");
+setDriveStatus("Connected");
     alert("Google Drive connected successfully!");
 
   } catch (error) {
@@ -1824,3 +1825,8 @@ async function restoreFromGoogleDrive() {
     alert("Restore Error: " + error.message);
   }
 }
+document.addEventListener("DOMContentLoaded", () => {
+  if (localStorage.getItem("intelloDriveLinked") === "yes") {
+    setDriveStatus("Connected");
+  }
+});
