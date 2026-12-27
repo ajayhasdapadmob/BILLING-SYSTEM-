@@ -1309,7 +1309,36 @@ if (heading === "Due Payments") {
         </tr>
       </tfoot>
     </table>
+<h2>Supplier Outstanding Due</h2>
 
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Supplier</th>
+      <th>Bill No.</th>
+      <th>Qty</th>
+      <th>Total</th>
+      <th>Paid</th>
+      <th>Balance Due</th>
+    </tr>
+  </thead>
+  <tbody>
+    ${(Array.isArray(db.purchases) ? db.purchases : [])
+      .filter(p => Number(p.due || 0) > 0)
+      .map(p => `
+        <tr>
+          <td>${esc(p.date || "")}</td>
+          <td>${esc(p.supplier || "")}</td>
+          <td>${esc(p.billNo || "")}</td>
+          <td>${esc(p.qty ?? "")}</td>
+          <td>${esc(p.total ?? 0)}</td>
+          <td>${esc(p.paid ?? 0)}</td>
+          <td>${esc(p.due ?? 0)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="7">No supplier due</td></tr>`}
+  </tbody>
+</table>
     <h2>Due Payment History</h2>
     <p>Customer se receive kiye gaye due payments ka record:</p>
     <table>
