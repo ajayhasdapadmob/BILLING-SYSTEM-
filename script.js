@@ -223,11 +223,12 @@ function savePurchase(){
   }
 
   let p={
-    id:uid("P"),
-    date:new Date().toISOString(),
-    itemId:id,
-    qty,
-    purchase:price,
+  id:uid("P"),
+  date:new Date().toISOString(),
+  itemId:id,
+  qty,
+  unit:i.unit||"pcs",
+  purchase:price,
     actualMrp:mrp,
     supplier:$("purchaseSupplier").value.trim(),
     billNo:$("purchaseBillNo").value.trim(),
