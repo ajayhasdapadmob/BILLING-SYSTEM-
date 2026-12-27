@@ -279,7 +279,7 @@ function renderPurchases(){
         <td>${esc(i?.name||"Item")}</td>
         <td>${esc(p.supplier||"-")}</td>
         <td>${esc(p.billNo||"-")}</td>
-        <td>${p.qty}</td>
+        <td>${p.qty} ${esc(p.unit||i?.unit||"pcs")}</td>
         <td>${M(p.purchase)}</td>
         <td>${M(total)}</td>
         <td>${M(paid)}</td>
