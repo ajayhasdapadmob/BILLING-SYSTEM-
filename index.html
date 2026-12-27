@@ -21,7 +21,15 @@
 
 <section id="itemsPage" class="page"><div class="page-title"><div><h2>Items & Stock</h2><p>Item master, pricing and inventory</p></div><button class="primary" onclick="itemModal()">＋ Add Item</button></div><div class="panel"><input id="itemSearch" placeholder="Search item/barcode" oninput="renderItems()"><div class="table-container"><table><thead><tr><th>Name</th><th>Model</th><th>Barcode</th><th>Unit</th><th>Purchase</th><th>Sale</th><th>Actual MRP</th><th>GST</th><th>Stock</th><th></th></tr></thead><tbody id="itemsBody"></tbody></table></div></div></section>
 
-<section id="purchasePage" class="page"><div class="page-title"><div><h2>Purchase / Stock In</h2><p>Receive stock</p></div></div><div class="panel"><h3>Stock In</h3><div class="form-grid"><label><span>Item</span><select id="purchaseItem"><option value="">Select Item</option></select></label><label><span>Quantity</span><input id="purchaseQty" type="number" min="0.001" step="0.001" placeholder="Quantity received"></label><label><span>Purchase Price</span><input id="purchasePrice" type="number" min="0" step="0.01" placeholder="Purchase price"></label><label><span>Actual MRP</span><input id="purchaseMrp" type="number" min="0" step="0.01" placeholder="Actual MRP"></label><label><span>Supplier Name</span><input id="purchaseSupplier" placeholder="Supplier Name"></label>
+<section id="purchasePage" class="page"><div class="page-title"><div><h2>Purchase / Stock In</h2><p>Receive stock</p></div></div><div class="panel"><h3>Stock In</h3><div class="form-grid"><label>
+  <span>Item</span>
+  <select id="purchaseItem">
+    <option value="">Select Item</option>
+  </select>
+  <button type="button" class="secondary full" onclick="itemModal()">
+    ＋ Add New Item
+  </button>
+</label><label><span>Quantity</span><input id="purchaseQty" type="number" min="0.001" step="0.001" placeholder="Quantity received"></label><label><span>Purchase Price</span><input id="purchasePrice" type="number" min="0" step="0.01" placeholder="Purchase price"></label><label><span>Actual MRP</span><input id="purchaseMrp" type="number" min="0" step="0.01" placeholder="Actual MRP"></label><label><span>Supplier Name</span><input id="purchaseSupplier" placeholder="Supplier Name"></label>
 
 <label><span>Purchase Bill No.</span><input id="purchaseBillNo" placeholder="Supplier Bill Number"></label>
 
