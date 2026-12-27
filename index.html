@@ -143,6 +143,25 @@
 <hr>
 <button class="secondary" onclick="document.getElementById('restore').click()">⬆ Restore JSON Backup</button>
 <input id="restore" type="file" accept=".json" class="hidden" onchange="importBackup(event)">
+  <hr>
+
+<h3>Google Drive Cloud Backup</h3>
+
+<p>Connect your Google account to save business backups securely.</p>
+
+<button class="secondary" onclick="connectGoogleDrive()">
+  ☁ Connect Google Drive
+</button>
+
+<button class="primary" onclick="backupToGoogleDrive()">
+  ⬆ Backup Now
+</button>
+
+<button class="secondary" onclick="restoreFromGoogleDrive()">
+  ⬇ Restore from Google Drive
+</button>
+
+<p id="driveStatus">Google Drive: Not Connected</p>
 <p><small>Automatic Backup and Cloud Backup will be connected after the export functions are ready. Cloud Backup requires Firebase sign-in and sync setup.</small></p>
 <button class="danger-btn" onclick="wipe()">Delete All Data</button></div><div class="panel"><h3>Operators</h3><div class="form-grid"><input id="opId" placeholder="Operator ID"><input id="opName" placeholder="Name"><input id="opPin" placeholder="PIN"><select id="opRole"><option>Operator</option><option>Admin</option></select></div><button class="secondary" onclick="addOperator()">Add Operator</button><div id="operators"></div></div></section>
 </main></div><div id="modal" class="modal hidden"><div class="modal-card"><button onclick="closeModal()" class="modal-close">×</button><div id="modalContent"></div></div></div>
