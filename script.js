@@ -26,7 +26,7 @@ const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1"
 window.login=login;
 function login(){let a=$("loginUser").value.trim(),b=$("loginPass").value.trim();op=db.operators.find(x=>x.id===a&&x.pin===b);if(!op){$("loginMessage").textContent="Invalid ID/PIN";return}sessionStorage.op=op.id;$("loginScreen").classList.add("hidden");$("app").classList.remove("hidden");$("operatorDisplay").textContent=`${op.name} (${op.role})`;refresh();newBill()}
 function logout(){sessionStorage.clear();location.reload()}function showPage(id,btn){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active-page"));$(id).classList.add("active-page");document.querySelectorAll(".nav-btn").forEach(x=>x.classList.remove("active"));if(btn)btn.classList.add("active");if(id==="dashboardPage")dashboard();if(id==="itemsPage")renderItems();if(id==="customersPage")renderCustomers();if(id==="customerPaymentsPage")renderCustomerPayments();if(id==="duesPage")renderDues();if(id==="settingsPage")renderSettings();if(id==="reportsPage"){if(!$("reportFrom").value){let d=new Date();d.setDate(1);$("reportFrom").value=d.toISOString().slice(0,10)}if(!$("reportTo").value)$("reportTo").value=today();reports()}}
-function refresh(){dashboard();renderItems();renderCustomers();renderDues();renderSettings();populateItems();populateCustomers();populatePurchaseItems();renderPurchases();$("shopTitle").textContent=db.settings.shop}
+function refresh(){dashboard();renderItems();renderCustomers();renderDues();renderSettings();populateItems();populateCustomers();populatePurchaseItems();renderPurchases();renderCustomerPayments();$("shopTitle").textContent=db.settings.shop}
 function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
 function populateItems(){$("itemSelect").innerHTML='<option value="">Select Item</option>'+db.items.map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join("")}function populateCustomers(){$("customerSelect").innerHTML='<option value="">Walk-in Customer</option>'+db.customers.map(c=>`<option value="${c.id}">${esc(c.name)} - ${esc(c.mobile)}</option>`).join("")}
 $("customerSelect").onchange=()=>{let c=db.customers.find(x=>x.id===$("customerSelect").value);if(c){$("billCustomerName").value=c.name;$("billCustomerMobile").value=c.mobile}};
@@ -295,6 +295,73 @@ function renderCustomerPayments(){
   `).join("") || `
     <tr><td colspan="7" class="empty">No customer payment records</td></tr>
   `;
+}
+function printCustomerPaymentSlip(id){
+  const b=(db.bills||[]).find(x=>x.id===id);
+
+  if(!b)return alert("Payment record not found");
+
+  const w=window.open("","_blank");
+  if(!w)return alert("Please allow popups to print receipt");
+
+  const details=b.payment==="Multiple" && b.paymentData
+    ? Object.entries(b.paymentData)
+        .filter(([k,v])=>k!=="ref" && Number(v)>0)
+        .map(([k,v])=>`${esc(k)}: ${M(v)}`)
+        .join("<br>")
+    : "";
+
+  w.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <title>Payment Receipt</title>
+      <style>
+        body{font-family:Arial,sans-serif;padding:20px;color:#111}
+        .receipt{max-width:350px;margin:auto;border:1px solid #ddd;padding:18px}
+        h2,h3,p{text-align:center;margin:8px 0}
+        .line{border-top:1px dashed #555;margin:12px 0}
+        .row{display:flex;justify-content:space-between;margin:9px 0}
+        .left{text-align:left}
+        @media print{button{display:none}}
+      </style>
+    </head>
+    <body>
+      <div class="receipt">
+        <h2>${esc(db.settings.shop||"AROMATIC POS")}</h2>
+        <h3>PAYMENT RECEIPT</h3>
+        <div class="line"></div>
+
+        <p class="left"><b>Date:</b> ${new Date(b.date).toLocaleString()}</p>
+        <p class="left"><b>Invoice No:</b> ${esc(b.invoice||"-")}</p>
+        <p class="left"><b>Customer:</b> ${esc(b.customerName||"Walk-in Customer")}</p>
+        <p class="left"><b>Mobile:</b> ${esc(b.mobile||"-")}</p>
+
+        <div class="line"></div>
+
+        <div class="row"><span>Bill Total</span><b>${M(b.grand)}</b></div>
+        <div class="row"><span>Amount Received</span><b>${M(b.received)}</b></div>
+        <div class="row"><span>Payment Mode</span><b>${esc(b.payment||"-")}</b></div>
+
+        ${details?`<p class="left">${details}</p>`:""}
+
+        ${b.paymentData?.ref?`<p class="left"><b>Transaction Ref:</b> ${esc(b.paymentData.ref)}</p>`:""}
+
+        <div class="row"><span>Balance Due</span><b>${M(b.due)}</b></div>
+
+        <div class="line"></div>
+        <p>Thank you!</p>
+      </div>
+
+      <script>
+        window.onload=()=>setTimeout(()=>window.print(),300);
+      <\/script>
+    </body>
+    </html>
+  `);
+
+  w.document.close();
 }
 function renderDues(){$("duesBody").innerHTML=db.customers.filter(c=>c.due>0).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.due)}</td><td><button onclick="receiveDue('${c.id}')">Receive</button></td></tr>`).join("")||'<tr><td colspan="4">No due</td></tr>'}function receiveDue(id){let c=db.customers.find(x=>x.id===id),a=+(prompt(`Due ${M(c.due)}. Amount received:`)||0);if(a>0){c.due=Math.max(0,c.due-a);db.duePayments.push({date:new Date().toISOString(),customerId:id,amount:a});save();refresh()}}
 function reports(){
