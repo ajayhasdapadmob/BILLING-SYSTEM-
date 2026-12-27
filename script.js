@@ -274,7 +274,7 @@ function renderCustomerPayments(){
   if(!body)return;
 
   const rows=(db.bills||[])
-    .filter(b=>Number(b.received||0)>0)
+    .filter(b=>true)
     .slice()
     .reverse();
 
