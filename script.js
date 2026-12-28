@@ -970,8 +970,29 @@ body{font-family:Arial,Helvetica,sans-serif;margin:0;padding:24px;color:#111827;
   setTimeout(()=>w.print(),300);
 }
 function renderSettings(){let s=db.settings;["setShop","setAddress","setPhone","setGSTIN","setUPI","setPrefix","setCurrency","setGST"].forEach((x,i)=>$(x).value=[s.shop,s.address,s.phone,s.gstin,s.upi,s.prefix,s.currency,s.gst][i]);$("printerWidth").value=s.printer;$("operators").innerHTML=db.operators.map(o=>`<p>${esc(o.name)} (${esc(o.id)}) — ${esc(o.role)}</p>`).join("")}
-function saveSettings(){Object.assign(db.settings,{shop:$("setShop").value||"AROMATIC POS",address:$("setAddress").value,phone:$("setPhone").value,gstin:$("setGSTIN").value,upi:$("setUPI").value,prefix:$("setPrefix").value||"INV",currency:$("setCurrency").value||"₹",gst:+$("setGST").value||5});save();refresh();alert("Settings saved")}function savePrinter(){db.settings.printer=$("printerWidth").value;save();alert("Printer setting saved")}
-function addOperator(){let id=$("opId").value.trim(),name=$("opName").value.trim(),pin=$("opPin").value.trim();if(!id||!name||!pin)return alert("Fill operator fields");db.operators.push({id,name,pin,role:$("opRole").value});save();renderSettings()}function importLoginBackup(e){let file=e.target.files?.[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.items||!x.bills)throw 0;if(confirm("Import this backup into this browser? Current local data will be replaced.")){db=normalizeDB(x)||db;save();alert("Backup imported successfully. Please login again.");location.reload()}}catch(_){alert("Invalid backup file")}};r.readAsText(file);e.target.value=""}function exportBackup(){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));a.download=`AROMATIC_POS_Backup_${today()}.json`;a.click()}function importBackup(e){let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.items||!x.bills)throw 0;if(confirm("Restore this backup?")){db=x;save();refresh();alert("Restored")}}catch(_){alert("Invalid backup")}};r.readAsText(e.target.files[0])}function wipe(){if(op?.role!=="Admin")return alert("Admin only");if(confirm("Delete ALL data?")){localStorage.removeItem(K);sessionStorage.clear();location.reload()}}function closeModal(){$("modal").classList.add("hidden")}
+function saveSettings(){
+  Object.assign(db.settings,{
+    shop:$("setShop").value||"INTELLO ELECTRIC",
+    address:$("setAddress").value,
+    phone:$("setPhone").value,
+    gstin:$("setGSTIN").value,
+    upi:$("setUPI").value,
+    prefix:$("setPrefix").value||"INV",
+    currency:$("setCurrency").value||"₹",
+    cgst:+$("setCGST").value||0,
+    sgst:+$("setSGST").value||0,
+    igst:+$("setIGST").value||0
+  });
+  save();
+  refresh();
+  alert("Settings saved");
+}
+
+function savePrinter(){
+  db.settings.printer=$("printerWidth").value;
+  save();
+  alert("Printer setting saved");
+}function addOperator(){let id=$("opId").value.trim(),name=$("opName").value.trim(),pin=$("opPin").value.trim();if(!id||!name||!pin)return alert("Fill operator fields");db.operators.push({id,name,pin,role:$("opRole").value});save();renderSettings()}function importLoginBackup(e){let file=e.target.files?.[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.items||!x.bills)throw 0;if(confirm("Import this backup into this browser? Current local data will be replaced.")){db=normalizeDB(x)||db;save();alert("Backup imported successfully. Please login again.");location.reload()}}catch(_){alert("Invalid backup file")}};r.readAsText(file);e.target.value=""}function exportBackup(){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));a.download=`AROMATIC_POS_Backup_${today()}.json`;a.click()}function importBackup(e){let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.items||!x.bills)throw 0;if(confirm("Restore this backup?")){db=x;save();refresh();alert("Restored")}}catch(_){alert("Invalid backup")}};r.readAsText(e.target.files[0])}function wipe(){if(op?.role!=="Admin")return alert("Admin only");if(confirm("Delete ALL data?")){localStorage.removeItem(K);sessionStorage.clear();location.reload()}}function closeModal(){$("modal").classList.add("hidden")}
 document.addEventListener("DOMContentLoaded",()=>{load();const savedToken=sessionStorage.cloudToken;if(savedToken&&sessionStorage.op){cloudToken=savedToken;cloudRequest("/api/pos/data").then(latest=>{cloudVersion=latest.version;const local=normalizeDB(db),localHasData=hasLocalPOSData(local);cloudApplying=true;db=localHasData?mergeCloudDB(latest.data,local):(normalizeDB(latest.data)||db);op=db.operators.find(o=>String(o.id)===String(sessionStorage.op))||{id:sessionStorage.op,name:sessionStorage.op,role:"Operator"};cloudApplying=false;cloudReady=true;localStorage.setItem(K,JSON.stringify(db));localStorage.setItem(K+"_backup",JSON.stringify(db));$("loginScreen").classList.add("hidden");$("app").classList.remove("hidden");$("operatorDisplay").textContent=`${op.name} (${op.role})`;refresh();newBill();if(localHasData){cloudDirty=true;syncCloud()}startCloudPolling()}).catch(()=>{sessionStorage.removeItem("cloudToken");sessionStorage.removeItem("op");$("loginUser").value="";$("loginPass").value=""})}else{$("loginUser").value="";$("loginPass").value=""}});
 window.__AROMATIC_SCRIPT_LOADED__=true;
 /* =========================================================
