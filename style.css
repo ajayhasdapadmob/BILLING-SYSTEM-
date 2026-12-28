@@ -1315,3 +1315,9 @@ th {
   .dashboard-stock-table th:nth-child(5),
   .dashboard-stock-table td:nth-child(5){width:24%}
 }
+#settings input {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
