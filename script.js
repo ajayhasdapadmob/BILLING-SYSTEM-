@@ -78,8 +78,44 @@ function renderBill(){
 }
 
 function qty(n,v){let q=Number(v),i=db.items.find(x=>x.id===bill[n].itemId);if(q>0&&q<=i.stock)bill[n].qty=q;renderBill();calculate()}function disc(n,v){bill[n].discount=Math.min(100,Math.max(0,Number(v)||0));renderBill();calculate()}
-function totals(){let sub=0,itemDiscount=0,tax=0,gst=0;bill.forEach(x=>{let g=x.qty*x.rate,d=Math.min(g,g*(x.discount||0)/100),t=g-d;sub+=g;itemDiscount+=d;tax+=t;gst+=t*x.gst/100});let odPct=Math.min(100,Math.max(0,Number($("overallDiscount").value||0))),od=Math.min(tax,tax*odPct/100),ta=Math.max(0,tax-od),ratio=tax?ta/tax:1,gg=gst*ratio,raw=ta+gg,grand=Math.round(raw);return{sub,itemDiscount,od,odPct,tax:ta,gst:gg,raw,grand,round:grand-raw}}
-function calculate(){let t=totals();$("subtotal").textContent=M(t.sub);$("itemDiscount").textContent=M(t.itemDiscount+t.od);$("taxable").textContent=M(t.tax);$("gstTotal").textContent=M(t.gst);$("roundOff").textContent=M(t.round);$("grandTotal").textContent=M(t.grand);$("upiAmount").textContent=M(t.grand);$("change").value=M(Number($("received").value||0)-t.grand);$("billStatus").textContent=status(t.grand);if(pay==="UPI"){let u=`upi://pay?pa=${encodeURIComponent(db.settings.upi)}&pn=${encodeURIComponent(db.settings.shop)}&am=${t.grand.toFixed(2)}&cu=INR`;$("upiQr").src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data="+encodeURIComponent(u);$("upiIdDisplay").textContent=db.settings.upi}}
+function totals(){
+  let sub=0,itemDiscount=0,tax=0,gst=0;
+
+  bill.forEach(x=>{
+    let g=x.qty*x.rate;
+    let d=Math.min(g,g*(x.discount||0)/100);
+    let t=g-d;
+    sub+=g;
+    itemDiscount+=d;
+    tax+=t;
+    gst+=t*x.gst/100;
+  });
+
+  let odPct=Math.min(100,Math.max(0,Number($("overallDiscount").value||0)));
+  let od=Math.min(tax,tax*odPct/100);
+  let ta=Math.max(0,tax-od);
+  let ratio=tax?ta/tax:1;
+  let gg=gst*ratio;
+
+  let state=$("billCustomerState")?.value||"Karnataka";
+  let cgst=0,sgst=0,igst=0;
+
+  if(state==="Karnataka"){
+    cgst=gg/2;
+    sgst=gg/2;
+  }else{
+    igst=gg;
+  }
+
+  let raw=ta+gg;
+  let grand=Math.round(raw);
+
+  return {
+    sub,itemDiscount,od,odPct,tax:ta,gst:gg,
+    cgst,sgst,igst,
+    raw,grand,round:grand-raw
+  };
+}function calculate(){let t=totals();$("subtotal").textContent=M(t.sub);$("itemDiscount").textContent=M(t.itemDiscount+t.od);$("taxable").textContent=M(t.tax);$("gstTotal").textContent=M(t.gst);$("roundOff").textContent=M(t.round);$("grandTotal").textContent=M(t.grand);$("upiAmount").textContent=M(t.grand);$("change").value=M(Number($("received").value||0)-t.grand);$("billStatus").textContent=status(t.grand);if(pay==="UPI"){let u=`upi://pay?pa=${encodeURIComponent(db.settings.upi)}&pn=${encodeURIComponent(db.settings.shop)}&am=${t.grand.toFixed(2)}&cu=INR`;$("upiQr").src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data="+encodeURIComponent(u);$("upiIdDisplay").textContent=db.settings.upi}}
 function status(total){if(pay==="Credit")return"DUE";if(pay==="Multiple")return"PAID";let r=Number($("received").value||0);return r>=total?"PAID":r?"PARTIAL":"UNPAID"}function setPay(p,b){pay=p;payData={};document.querySelectorAll(".pay-btn").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("upiBox").classList.toggle("hidden",p!=="UPI");$("multiBox").classList.toggle("hidden",p!=="Multiple");if(p==="Cash")$("received").value=0;if(p==="UPI")$("received").value=totals().grand;if(p==="Card")$("received").value=totals().grand;if(p==="Credit")$("received").value=0;calculate()}
 function confirmUPI(){let r=$("upiRef").value.trim();if(!r)return alert("Enter UPI reference");payData={ref:r};$("received").value=totals().grand;calculate()}function applyMultiple(){let x={Cash:+$("mCash").value||0,UPI:+$("mUpi").value||0,Card:+$("mCard").value||0,Credit:+$("mCredit").value||0},s=Object.values(x).reduce((a,b)=>a+b,0);if(Math.abs(s-totals().grand)>.01)return alert("Multiple payment must equal grand total");payData={...x,ref:$("multiRef").value};$("received").value=s;calculate()}
 function saveBill(){if(!bill.length)return alert("Add items");let t=totals();if(pay==="UPI"&&!payData.ref)return alert("Confirm UPI first");if(pay==="Multiple"&&!Object.keys(payData).length)return alert("Apply multiple payment");let name=$("billCustomerName").value.trim()||"Walk-in Customer",mobile=$("billCustomerMobile").value.trim(),c=db.customers.find(x=>mobile&&x.mobile===mobile);let poNumber=$("billPONumber").value.trim();if(mobile&&!c){c={id:uid("C"),name,mobile,totalPurchase:0,due:0};db.customers.push(c)}let received=+($("received").value||0),due=Math.max(0,t.grand-received);if(c){c.totalPurchase+=t.grand;c.due+=due}bill.forEach(x=>{let i=db.items.find(a=>a.id===x.itemId);i.stock-=x.qty});let b={id:uid("B"),invoice:$("billNo").textContent,date:new Date().toISOString(),customerId:c?.id||"",customerName:name,mobile,poNumber,items:structuredClone(bill),...t,payment:pay,paymentData:payData,received,due,authorization:db.settings.authorization||"",digitalSignature:db.settings.digitalSignature||"",operator:op?.id||""};db.bills.push(b);save();alert("Bill saved: "+b.invoice);printBill(b);newBill();refresh()}
