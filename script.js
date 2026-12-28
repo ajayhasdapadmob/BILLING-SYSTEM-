@@ -994,8 +994,27 @@ body{font-family:Arial,Helvetica,sans-serif;margin:0;padding:24px;color:#111827;
   w.document.close();
   setTimeout(()=>w.print(),300);
 }
-function renderSettings(){let s=db.settings;["setShop","setAddress","setPhone","setGSTIN","setUPI","setPrefix","setCurrency","setGST"].forEach((x,i)=>$(x).value=[s.shop,s.address,s.phone,s.gstin,s.upi,s.prefix,s.currency,s.gst][i]);$("printerWidth").value=s.printer;$("operators").innerHTML=db.operators.map(o=>`<p>${esc(o.name)} (${esc(o.id)}) — ${esc(o.role)}</p>`).join("")}
-function saveSettings(){
+function renderSettings(){
+  let s=db.settings;
+
+  $("setShop").value=s.shop||"";
+  $("setAddress").value=s.address||"";
+  $("setPhone").value=s.phone||"";
+  $("setGSTIN").value=s.gstin||"";
+  $("setUPI").value=s.upi||"";
+  $("setPrefix").value=s.prefix||"INV";
+  $("setCurrency").value=s.currency||"₹";
+
+  $("setCGST").value=s.cgst??0;
+  $("setSGST").value=s.sgst??0;
+  $("setIGST").value=s.igst??0;
+
+  $("printerWidth").value=s.printer||"58";
+
+  $("operators").innerHTML=db.operators.map(o=>
+    `<p>${esc(o.name)} (${esc(o.id)}) — ${esc(o.role)}</p>`
+  ).join("");
+}function saveSettings(){
   Object.assign(db.settings,{
     shop:$("setShop").value||"INTELLO ELECTRIC",
     address:$("setAddress").value,
