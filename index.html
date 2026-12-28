@@ -9,7 +9,47 @@
 <section id="dashboardPage" class="page active-page"><div class="page-title"><div><h2>Dashboard</h2><p>Business overview</p></div><button class="primary" onclick="newBill();showPage('billingPage',document.querySelectorAll('.nav-btn')[1])">＋ New Bill</button></div><div class="cards"><div class="card"><span>Today Sales</span><strong id="dashSales">₹0</strong></div><div class="card"><span>Today Bills</span><strong id="dashBills">0</strong></div><div class="card"><span>Total Items</span><strong id="dashItems">0</strong></div><div class="card"><span>Total Stock</span><strong id="dashStock">0</strong></div><div class="card"><span>Stock Value</span><strong id="dashStockValue">₹0</strong></div><div class="card"><span>Total Due</span><strong id="dashDue">₹0</strong></div></div><div class="panel"><h3>Low Stock</h3><div id="lowStock"></div></div><div class="panel table-container dashboard-stock-table"><h3>Item Sales & Stock</h3><table><thead><tr><th>Item</th><th>Opening</th><th>Sold</th><th>Current Stock</th><th>Today Sale</th></tr></thead><tbody id="itemStockTable"><tr><td colspan="5" class="empty">No items</td></tr></tbody></table></div><div class="panel table-container"><h3>Recent Bills</h3><table><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Total</th><th>Payment</th></tr></thead><tbody id="recentBills"></tbody></table></div></section>
 
 <section id="billingPage" class="page"><div class="page-title"><div><h2>New Bill</h2><p>Invoice, GST, payment and printing</p></div><b class="bill-number">Invoice: <span id="billNo"></span></b></div>
-<div class="billing-layout"><div><div class="panel"><h3>Customer</h3><input id="billCustomerName" placeholder="Customer Name"><input id="billCustomerMobile" placeholder="Mobile" inputmode="numeric"><input id="billPONumber" placeholder="PO Number (Optional)"><select id="customerSelect"><option value="">Walk-in Customer</option></select></div>
+<div class="billing-layout"><div><div class="panel"><h3>Customer</h3><input id="billCustomerName" placeholder="Customer Name"><input id="billCustomerMobile" placeholder="Mobile" inputmode="numeric"><label>
+  <span>Customer State</span>
+  <select id="billCustomerState">
+    <option value="Karnataka" selected>Karnataka</option>
+    <option value="Andhra Pradesh">Andhra Pradesh</option>
+    <option value="Arunachal Pradesh">Arunachal Pradesh</option>
+    <option value="Assam">Assam</option>
+    <option value="Bihar">Bihar</option>
+    <option value="Chhattisgarh">Chhattisgarh</option>
+    <option value="Goa">Goa</option>
+    <option value="Gujarat">Gujarat</option>
+    <option value="Haryana">Haryana</option>
+    <option value="Himachal Pradesh">Himachal Pradesh</option>
+    <option value="Jharkhand">Jharkhand</option>
+    <option value="Kerala">Kerala</option>
+    <option value="Madhya Pradesh">Madhya Pradesh</option>
+    <option value="Maharashtra">Maharashtra</option>
+    <option value="Manipur">Manipur</option>
+    <option value="Meghalaya">Meghalaya</option>
+    <option value="Mizoram">Mizoram</option>
+    <option value="Nagaland">Nagaland</option>
+    <option value="Odisha">Odisha</option>
+    <option value="Punjab">Punjab</option>
+    <option value="Rajasthan">Rajasthan</option>
+    <option value="Sikkim">Sikkim</option>
+    <option value="Tamil Nadu">Tamil Nadu</option>
+    <option value="Telangana">Telangana</option>
+    <option value="Tripura">Tripura</option>
+    <option value="Uttar Pradesh">Uttar Pradesh</option>
+    <option value="Uttarakhand">Uttarakhand</option>
+    <option value="West Bengal">West Bengal</option>
+    <option value="Andaman and Nicobar Islands">Andaman and Nicobar Islands</option>
+    <option value="Chandigarh">Chandigarh</option>
+    <option value="Dadra and Nagar Haveli and Daman and Diu">Dadra and Nagar Haveli and Daman and Diu</option>
+    <option value="Delhi">Delhi</option>
+    <option value="Jammu and Kashmir">Jammu and Kashmir</option>
+    <option value="Ladakh">Ladakh</option>
+    <option value="Lakshadweep">Lakshadweep</option>
+    <option value="Puducherry">Puducherry</option>
+  </select>
+</label><input id="billPONumber" placeholder="PO Number (Optional)"><select id="customerSelect"><option value="">Walk-in Customer</option></select></div>
 <div class="panel"><h3>Item</h3><input id="barcodeInput" placeholder="Barcode / SKU" onkeydown="if(event.key==='Enter')findBarcode()"><button class="secondary full" onclick="scanBarcode()">📷 Scan Barcode</button><select id="itemSelect"><option value="">Select Item</option></select><input id="itemQty" type="number" min=".001" value="1" placeholder="Quantity"><label><span>Delivery Date</span><input id="saleDeliveryDate" type="date"></label><label><span>Guarantee</span><input id="saleGuarantee" placeholder="Example: 1 Year / 6 Months"></label><button class="primary full" onclick="addItem()">＋ Add Item</button><small id="stockHint"></small></div></div>
 <div class="panel"><div class="bill-head"><h3>Current Bill</h3><span id="billStatus">UNPAID</span></div><div class="table-container"><table><thead><tr><th>Item</th><th>Model</th><th>Qty</th><th>Rate</th><th>Actual MRP</th><th>Delivery</th><th>Guarantee</th><th>Disc</th><th>GST</th><th>Total</th><th></th></tr></thead><tbody id="billBody"></tbody></table></div>
 <div class="bill-summary"><label>Overall Discount (%) <input id="overallDiscount" type="number" value="0" min="0" max="100" step="0.01" placeholder="Example: 10" oninput="calculate()"></label><div>Subtotal <b id="subtotal">₹0</b></div><div>Item Discount <b id="itemDiscount">₹0</b></div><div>Taxable <b id="taxable">₹0</b></div><div>GST <b id="gstTotal">₹0</b></div><div>Round-off <b id="roundOff">₹0</b></div><div class="grand-total">Grand Total <b id="grandTotal">₹0</b></div></div>
