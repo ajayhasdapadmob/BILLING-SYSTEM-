@@ -115,8 +115,29 @@ function totals(){
     cgst,sgst,igst,
     raw,grand,round:grand-raw
   };
-}function calculate(){let t=totals();$("subtotal").textContent=M(t.sub);$("itemDiscount").textContent=M(t.itemDiscount+t.od);$("taxable").textContent=M(t.tax);$("gstTotal").textContent=M(t.gst);$("roundOff").textContent=M(t.round);$("grandTotal").textContent=M(t.grand);$("upiAmount").textContent=M(t.grand);$("change").value=M(Number($("received").value||0)-t.grand);$("billStatus").textContent=status(t.grand);if(pay==="UPI"){let u=`upi://pay?pa=${encodeURIComponent(db.settings.upi)}&pn=${encodeURIComponent(db.settings.shop)}&am=${t.grand.toFixed(2)}&cu=INR`;$("upiQr").src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data="+encodeURIComponent(u);$("upiIdDisplay").textContent=db.settings.upi}}
-function status(total){if(pay==="Credit")return"DUE";if(pay==="Multiple")return"PAID";let r=Number($("received").value||0);return r>=total?"PAID":r?"PARTIAL":"UNPAID"}function setPay(p,b){pay=p;payData={};document.querySelectorAll(".pay-btn").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("upiBox").classList.toggle("hidden",p!=="UPI");$("multiBox").classList.toggle("hidden",p!=="Multiple");if(p==="Cash")$("received").value=0;if(p==="UPI")$("received").value=totals().grand;if(p==="Card")$("received").value=totals().grand;if(p==="Credit")$("received").value=0;calculate()}
+}function calculate(){
+  let t=totals();
+
+  $("subtotal").textContent=M(t.sub);
+  $("itemDiscount").textContent=M(t.itemDiscount+t.od);
+  $("taxable").textContent=M(t.tax);
+
+  $("cgstTotal").textContent=M(t.cgst);
+  $("sgstTotal").textContent=M(t.sgst);
+  $("igstTotal").textContent=M(t.igst);
+
+  $("roundOff").textContent=M(t.round);
+  $("grandTotal").textContent=M(t.grand);
+  $("upiAmount").textContent=M(t.grand);
+  $("change").value=M(Number($("received").value||0)-t.grand);
+  $("billStatus").textContent=status(t.grand);
+
+  if(pay==="UPI"){
+    let u=`upi://pay?pa=${encodeURIComponent(db.settings.upi)}&pn=${encodeURIComponent(db.settings.shop)}&am=${t.grand.toFixed(2)}&cu=INR`;
+    $("upiQr").src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data="+encodeURIComponent(u);
+    $("upiIdDisplay").textContent=db.settings.upi;
+  }
+}function status(total){if(pay==="Credit")return"DUE";if(pay==="Multiple")return"PAID";let r=Number($("received").value||0);return r>=total?"PAID":r?"PARTIAL":"UNPAID"}function setPay(p,b){pay=p;payData={};document.querySelectorAll(".pay-btn").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("upiBox").classList.toggle("hidden",p!=="UPI");$("multiBox").classList.toggle("hidden",p!=="Multiple");if(p==="Cash")$("received").value=0;if(p==="UPI")$("received").value=totals().grand;if(p==="Card")$("received").value=totals().grand;if(p==="Credit")$("received").value=0;calculate()}
 function confirmUPI(){let r=$("upiRef").value.trim();if(!r)return alert("Enter UPI reference");payData={ref:r};$("received").value=totals().grand;calculate()}function applyMultiple(){let x={Cash:+$("mCash").value||0,UPI:+$("mUpi").value||0,Card:+$("mCard").value||0,Credit:+$("mCredit").value||0},s=Object.values(x).reduce((a,b)=>a+b,0);if(Math.abs(s-totals().grand)>.01)return alert("Multiple payment must equal grand total");payData={...x,ref:$("multiRef").value};$("received").value=s;calculate()}
 function saveBill(){if(!bill.length)return alert("Add items");let t=totals();if(pay==="UPI"&&!payData.ref)return alert("Confirm UPI first");if(pay==="Multiple"&&!Object.keys(payData).length)return alert("Apply multiple payment");let name=$("billCustomerName").value.trim()||"Walk-in Customer",mobile=$("billCustomerMobile").value.trim(),c=db.customers.find(x=>mobile&&x.mobile===mobile);let poNumber=$("billPONumber").value.trim();let customerState=$("billCustomerState").value||"Karnataka";if(mobile&&!c){c={id:uid("C"),name,mobile,totalPurchase:0,due:0};db.customers.push(c)}let received=+($("received").value||0),due=Math.max(0,t.grand-received);if(c){c.totalPurchase+=t.grand;c.due+=due}bill.forEach(x=>{let i=db.items.find(a=>a.id===x.itemId);i.stock-=x.qty});let b={id:uid("B"),invoice:$("billNo").textContent,date:new Date().toISOString(),customerId:c?.id||"",customerName:name,mobile,customerState,poNumber,items:structuredClone(bill),...t,payment:pay,paymentData:payData,received,due,authorization:db.settings.authorization||"",digitalSignature:db.settings.digitalSignature||"",operator:op?.id||""};db.bills.push(b);save();alert("Bill saved: "+b.invoice);printBill(b);newBill();refresh()}
 function billMarkup(b){
@@ -1107,14 +1128,18 @@ function exportPurchasesExcel() {
 /* GST REPORT EXCEL */
 
 function exportGSTReport() {
-  exportRowsToExcel(`AROMATIC_POS_GST_Report_${today()}.xlsx`, {
+  exportRowsToExcel(`INTELLO_ELECTRIC_GST_Report_${today()}.xlsx`, {
     GST_Summary: db.bills.map(b => ({
       Invoice: b.invoice,
       Date: b.date,
       Customer: b.customerName,
       Mobile: b.mobile,
+      CustomerState: b.customerState || "Karnataka",
       TaxableValue: b.tax,
-      GSTAmount: b.gst,
+      CGST: Number(b.cgst || 0),
+      SGST: Number(b.sgst || 0),
+      IGST: Number(b.igst || 0),
+      TotalGST: b.gst,
       GrandTotal: b.grand
     })),
 
@@ -1134,19 +1159,28 @@ function exportGSTReport() {
           map[rate] = {
             GST_Rate: rate,
             TaxableValue: 0,
-            GSTAmount: 0
+            CGST: 0,
+            SGST: 0,
+            IGST: 0
           };
         }
 
         map[rate].TaxableValue += taxable;
-        map[rate].GSTAmount += taxable * rate / 100;
+
+        const gstAmount = taxable * rate / 100;
+
+        if ((b.customerState || "Karnataka") === "Karnataka") {
+          map[rate].CGST += gstAmount / 2;
+          map[rate].SGST += gstAmount / 2;
+        } else {
+          map[rate].IGST += gstAmount;
+        }
       }));
 
       return Object.values(map);
     })()
   });
 }
-
 /* DAILY REPORT PDF */
 
 function exportDailyReport() {
