@@ -53,51 +53,7 @@
 <div class="panel"><h3>Item</h3><input id="barcodeInput" placeholder="Barcode / SKU" onkeydown="if(event.key==='Enter')findBarcode()"><button class="secondary full" onclick="scanBarcode()">📷 Scan Barcode</button><select id="itemSelect"><option value="">Select Item</option></select><input id="itemQty" type="number" min=".001" value="1" placeholder="Quantity"><label><span>Delivery Date</span><input id="saleDeliveryDate" type="date"></label><label><span>Guarantee</span><input id="saleGuarantee" placeholder="Example: 1 Year / 6 Months"></label><button class="primary full" onclick="addItem()">＋ Add Item</button><small id="stockHint"></small></div></div>
 <div class="panel"><div class="bill-head"><h3>Current Bill</h3><span id="billStatus">UNPAID</span></div><div class="table-container"><table><thead><tr><th>Item</th><th>Model</th><th>Qty</th><th>Rate</th><th>Actual MRP</th><th>Delivery</th><th>Guarantee</th><th>Disc</th><th>GST</th><th>Total</th><th></th></tr></thead><tbody id="billBody"></tbody></table></div>
 
-<div class="bill-summary">
-  <label>Overall Discount (%)
-    <input id="overallDiscount" type="number" value="0" min="0" max="100" step="0.01" oninput="calculate()">
-  </label>
-
-  <div>Subtotal <b id="subtotal">₹0</b></div>
-  <div>Item Discount <b id="itemDiscount">₹0</b></div>
-
-  <label>Taxable Amount (₹)
-    <input id="taxable" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-
-  <label>CGST Rate (%)
-    <input id="cgstRate" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-  <label>CGST Amount (₹)
-    <input id="cgstTotal" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-
-  <label>SGST Rate (%)
-    <input id="sgstRate" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-  <label>SGST Amount (₹)
-    <input id="sgstTotal" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-
-  <label>IGST Rate (%)
-    <input id="igstRate" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-  <label>IGST Amount (₹)
-    <input id="igstTotal" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-
-  <label>Total GST (₹)
-    <input id="gstTotal" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-
-  <label>Round-off (₹)
-    <input id="roundOff" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-
-  <label class="grand-total">Grand Total (₹)
-    <input id="grandTotal" type="number" step="0.01" value="0" oninput="manualTotalsChanged()">
-  </label>
-</div>
+<div class="bill-summary"><label>Overall Discount (%) <input id="overallDiscount" type="number" value="0" min="0" max="100" step="0.01" placeholder="Example: 10" oninput="calculate()"></label><div>Subtotal <b id="subtotal">₹0</b></div><div>Item Discount <b id="itemDiscount">₹0</b></div><div>Taxable <b id="taxable">₹0</b></div><div>CGST <b id="cgstTotal">₹0</b></div><div>SGST <b id="sgstTotal">₹0</b></div><div>IGST <b id="igstTotal">₹0</b></div><div>Round-off <b id="roundOff">₹0</b></div><div class="grand-total">Grand Total <b id="grandTotal">₹0</b></div></div>
 <div class="payment-box"><h3>Payment</h3><div class="payment-buttons"><button class="pay-btn selected" onclick="setPay('Cash',this)">💵 Cash</button><button class="pay-btn" onclick="setPay('UPI',this)">📱 UPI</button><button class="pay-btn" onclick="setPay('Card',this)">💳 Card</button><button class="pay-btn" onclick="setPay('Credit',this)">📒 Due</button><button class="pay-btn" onclick="setPay('Multiple',this)">➗ Multiple</button></div>
 <div id="upiBox" class="upi-box hidden"><b>UPI QR</b><strong id="upiAmount">₹0</strong><img id="upiQr"><p id="upiIdDisplay"></p><input id="upiRef" placeholder="Transaction / UTR Reference"><button class="primary full" onclick="confirmUPI()">Confirm UPI</button></div>
 <div id="multiBox" class="upi-box hidden"><div class="form-grid"><input id="mCash" type="number" placeholder="Cash"><input id="mUpi" type="number" placeholder="UPI"><input id="mCard" type="number" placeholder="Card"><input id="mCredit" type="number" placeholder="Credit"></div><input id="multiRef" placeholder="Reference"><button class="primary full" onclick="applyMultiple()">Apply Multiple</button></div>
