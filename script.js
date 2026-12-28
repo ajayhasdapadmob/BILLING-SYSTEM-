@@ -42,8 +42,24 @@ function startCloudPolling(){clearInterval(cloudPoll);cloudPoll=setInterval(pull
 window.login=login;
 async function login(){let a=$("loginUser").value.trim(),b=$("loginPass").value.trim();$("loginMessage").textContent="Connecting to cloud...";try{const local=normalizeDB(db);const auth=await cloudRequest("/api/pos/login",{method:"POST",body:JSON.stringify({id:a,pin:b})});cloudToken=auth.token;sessionStorage.cloudToken=cloudToken;const latest=await cloudRequest("/api/pos/data");cloudVersion=latest.version;const localHasData=hasLocalPOSData(local);cloudApplying=true;db=localHasData?mergeCloudDB(latest.data,local):(normalizeDB(latest.data)||db);cloudApplying=false;op=auth.operator;const localOp=(local?.operators||[]).find(x=>String(x.id)===String(op.id));op={...op,pin:localOp?.pin||b};if(!db.operators.some(x=>String(x.id)===String(op.id)))db.operators.push(op);else db.operators=db.operators.map(x=>String(x.id)===String(op.id)?{...x,...op}:x);sessionStorage.op=op.id;localStorage.setItem(K,JSON.stringify(db));localStorage.setItem(K+"_backup",JSON.stringify(db));cloudReady=true;$("loginScreen").classList.add("hidden");$("app").classList.remove("hidden");$("operatorDisplay").textContent=`${op.name} (${op.role})`;refresh();newBill();if(localHasData){cloudDirty=true;syncCloud()}startCloudPolling();setCloudStatus("Cloud connected") }catch(e){cloudApplying=false;$("loginMessage").textContent=e.message||"Cloud login failed";}}
 function logout(){clearInterval(cloudPoll);cloudReady=false;cloudToken="";sessionStorage.clear();location.reload()}function showPage(id,btn){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active-page"));$(id).classList.add("active-page");document.querySelectorAll(".nav-btn").forEach(x=>x.classList.remove("active"));if(btn)btn.classList.add("active");if(id==="dashboardPage")dashboard();if(id==="itemsPage")renderItems();if(id==="customersPage")renderCustomers();if(id==="customerPaymentsPage")renderCustomerPayments();if(id==="purchasePaymentsPage")renderPurchasePayments();if(id==="duesPage")renderDues();if(id==="settingsPage")renderSettings();if(id==="reportsPage"){if(!$("reportFrom").value){let d=new Date();d.setDate(1);$("reportFrom").value=d.toISOString().slice(0,10)}if(!$("reportTo").value)$("reportTo").value=today();reports()}}
-function refresh(){dashboard();renderItems();renderCustomers();renderDues();renderSettings();populateItems();populateCustomers();populatePurchaseItems();renderPurchases();renderCustomerPayments();renderPurchasePayments();$("shopTitle").textContent=db.settings.shop}
-function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
+function refresh(){
+  dashboard();
+  renderItems();
+  renderCustomers();
+  renderDues();
+
+  renderSettings();
+
+  populateItems();
+  populateCustomers();
+  populatePurchaseItems();
+
+  renderPurchases();
+  renderCustomerPayments();
+  renderPurchasePayments();
+
+  $("shopTitle").textContent=db.settings.shop;
+}function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
 function populateItems(){
   console.log("Total Items:", db.items.length);
   console.log("Items Data:", db.items);
