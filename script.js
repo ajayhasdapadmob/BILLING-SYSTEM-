@@ -177,7 +177,9 @@ function billMarkup(b){
                 <div><span>Subtotal</span><b>${M(b.sub)}</b></div>
                 <div><span>Discount</span><b>-${M(discountTotal)}</b></div>
                 <div><span>Taxable</span><b>${M(b.tax)}</b></div>
-                <div><span>GST</span><b>${M(b.gst)}</b></div>
+                ${Number(b.cgst||0)>0?`<div><span>CGST</span><b>${M(b.cgst)}</b></div>`:""}
+${Number(b.sgst||0)>0?`<div><span>SGST</span><b>${M(b.sgst)}</b></div>`:""}
+${Number(b.igst||0)>0?`<div><span>IGST</span><b>${M(b.igst)}</b></div>`:""}
                 <div><span>Round-off</span><b>${M(b.round)}</b></div>
                 <div class="grand"><span>Grand Total</span><b>${M(b.grand)}</b></div>
                 <div><span>Received</span><b>${M(received)}</b></div>
