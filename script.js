@@ -1,5 +1,5 @@
 const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1","aromatic_pos_complete_v1_backup","aromatic_pos_complete_v2_backup"];let db={items:[],bills:[],customers:[],purchases:[],duePayments:[],operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}],settings:{shop:"AROMATIC POS",address:"",phone:"",gstin:"",upi:"9353689775@upi",prefix:"INV",currency:"₹",gst:5,printer:"58",authorization:"",digitalSignature:""}};let bill=[],pay="Cash",payData={};
-let editingBillId=null;let op=null;const $=x=>document.getElementById(x),M=n=>`${db.settings.currency}${Number(n||0).toFixed(2)}`,today=()=>new Date().toISOString().slice(0,10);const CLOUD_API="https://intello-electric-backend.onrender.com";
+let editingBillId=null;let editingPurchaseId=null;let op=null;const $=x=>document.getElementById(x),M=n=>`${db.settings.currency}${Number(n||0).toFixed(2)}`,today=()=>new Date().toISOString().slice(0,10);const CLOUD_API="https://intello-electric-backend.onrender.com";
 let cloudToken="",cloudVersion=0,cloudReady=false,cloudSaving=false,cloudDirty=false,cloudTimer=null,cloudPoll=null;
 function save(){localStorage.setItem(K,JSON.stringify(db));localStorage.setItem(K+"_backup",JSON.stringify(db));if(cloudReady&&!cloudApplying){cloudDirty=true;clearTimeout(cloudTimer);cloudTimer=setTimeout(syncCloud,900)}}
 function hasLocalPOSData(x){return !!(x&&(["items","bills","customers","purchases","duePayments"].some(k=>Array.isArray(x[k])&&x[k].length)))}
@@ -709,6 +709,55 @@ function deleteItem(id){
   alert("Item deleted successfully");
 }
 function populatePurchaseItems(){$("purchaseItem").innerHTML='<option value="">Select Item</option>'+db.items.map(i=>`<option value="${i.id}">${esc(i.name)}${i.modelName?" - "+esc(i.modelName):""}</option>`).join("")}
+function deletePurchase(id){
+
+  const p=db.purchases.find(x=>x.id===id);
+  if(!p)return alert("Purchase not found");
+
+  const item=db.items.find(x=>x.id===p.itemId);
+
+  if(!item)return alert("Purchase item not found");
+
+  if((p.payments||[]).length>0 || Number(p.paid||0)>0){
+    return alert("This purchase has payment history. Cannot delete it.");
+  }
+
+  if(Number(item.stock||0)<Number(p.qty||0)){
+    return alert("Insufficient stock to reverse this purchase. Cannot delete.");
+  }
+
+  if(!confirm("Delete this purchase record? Stock will also be adjusted."))return;
+
+  item.stock=Number(item.stock||0)-Number(p.qty||0);
+
+  db.purchases=db.purchases.filter(x=>x.id!==id);
+
+  save();
+  refresh();
+
+  alert("Purchase deleted successfully.");
+}
+function editPurchase(id){
+
+  const p=db.purchases.find(x=>x.id===id);
+  if(!p)return alert("Purchase not found");
+
+  editingPurchaseId=id;
+
+  $("purchaseItem").value=p.itemId;
+  $("purchaseQty").value=p.qty;
+  $("purchasePrice").value=p.purchase;
+  $("purchaseMrp").value=p.actualMrp||"";
+  $("purchaseSupplier").value=p.supplier||"";
+  $("purchaseBillNo").value=p.billNo||"";
+
+  // Existing payment history will be preserved.
+  // New payments can be added separately.
+  $("purchasePaid").value=0;
+  $("purchaseTransaction").value="";
+
+  alert("Purchase loaded. Ab details edit karke Save Purchase dabaiye.");
+}
 function savePurchase(){
 
   let id=$("purchaseItem").value;
@@ -722,43 +771,113 @@ function savePurchase(){
   let mrp=Number($("purchaseMrp").value||i.actualMrp||i.mrp||0);
 
   let total=qty*price;
-  let paid=Number($("purchasePaid").value||0);
+  let newPaid=Number($("purchasePaid").value||0);
 
-  if(paid<0 || paid>total){
-    return alert("Paid amount must be between 0 and total");
-  }
+  if(newPaid<0)return alert("Enter valid paid amount");
 
   let payment=null;
 
-  if(paid>0){
+  if(newPaid>0){
     payment={
       id:uid("PP"),
       date:$("purchasePayDate").value
         ?new Date($("purchasePayDate").value+"T12:00:00").toISOString()
         :new Date().toISOString(),
-      amount:paid,
+      amount:newPaid,
       mode:$("purchasePayMode").value||"Cash",
       transaction:$("purchaseTransaction").value.trim()
     };
   }
 
+  // EDIT EXISTING PURCHASE
+  if(editingPurchaseId){
+
+    let old=db.purchases.find(x=>x.id===editingPurchaseId);
+    if(!old)return alert("Purchase not found");
+
+    let oldPayments=old.payments||[];
+    let alreadyPaid=oldPayments.length
+      ?oldPayments.reduce((s,x)=>s+Number(x.amount||0),0)
+      :Number(old.paid||0);
+
+    let finalPaid=alreadyPaid+newPaid;
+
+    if(finalPaid>total){
+      return alert("Total paid amount cannot exceed purchase total.");
+    }
+
+    // Restore old purchase stock
+    let oldItem=db.items.find(x=>x.id===old.itemId);
+    if(oldItem){
+      oldItem.stock=Number(oldItem.stock||0)-Number(old.qty||0);
+    }
+
+    // Add edited purchase stock
+    i.stock=Number(i.stock||0)+qty;
+    i.purchase=price;
+
+    if(mrp){
+      i.actualMrp=mrp;
+      i.mrp=mrp;
+    }
+
+    if(payment)oldPayments.push(payment);
+
+    Object.assign(old,{
+      itemId:id,
+      qty,
+      unit:i.unit||"pcs",
+      purchase:price,
+      actualMrp:mrp,
+      supplier:$("purchaseSupplier").value.trim(),
+      billNo:$("purchaseBillNo").value.trim(),
+      total,
+      paid:finalPaid,
+      due:total-finalPaid,
+      payments:oldPayments
+    });
+
+    editingPurchaseId=null;
+
+    save();
+
+    $("purchaseQty").value="";
+    $("purchaseSupplier").value="";
+    $("purchaseBillNo").value="";
+    $("purchasePaid").value="0";
+    $("purchaseTransaction").value="";
+
+    refresh();
+
+    alert("Purchase updated successfully");
+
+    if(payment)printPurchasePaymentSlip(old,payment);
+
+    return;
+  }
+
+  // SAVE NEW PURCHASE
+  if(newPaid>total){
+    return alert("Paid amount cannot exceed total");
+  }
+
   let p={
-  id:uid("P"),
-  date:new Date().toISOString(),
-  itemId:id,
-  qty,
-  unit:i.unit||"pcs",
-  purchase:price,
+    id:uid("P"),
+    date:new Date().toISOString(),
+    itemId:id,
+    qty,
+    unit:i.unit||"pcs",
+    purchase:price,
     actualMrp:mrp,
     supplier:$("purchaseSupplier").value.trim(),
     billNo:$("purchaseBillNo").value.trim(),
     total,
-    paid,
-    due:total-paid,
+    paid:newPaid,
+    due:total-newPaid,
     payments:payment?[payment]:[]
   };
 
-  i.stock+=qty;
+  i.stock=Number(i.stock||0)+qty;
   i.purchase=price;
 
   if(mrp){
@@ -780,9 +899,7 @@ function savePurchase(){
 
   alert("Purchase saved successfully");
 
-  if(payment){
-    printPurchasePaymentSlip(p,payment);
-  }
+  if(payment)printPurchasePaymentSlip(p,payment);
 }
 function renderPurchases(){
 
@@ -807,56 +924,14 @@ function renderPurchases(){
         <td>${due<=0?"Paid":paid>0?"Partial":"Unpaid"}</td>
         <td>${M(p.actualMrp)}</td>
         <td>
+          <button onclick="editPurchase('${p.id}')">Edit</button>
+          <button class="danger-btn" onclick="deletePurchase('${p.id}')">Delete</button>
           <button onclick="addPurchasePayment('${p.id}')">Add Payment</button>
           <button onclick="printLastPurchaseSlip('${p.id}')">Print Slip</button>
         </td>
       </tr>`;
 
     }).join("")||'<tr><td colspan="12" class="empty">No purchase records</td></tr>';
-
-}
-function renderPurchasePayments(){
-
-  const rows=[];
-
-  (db.purchases||[]).forEach(p=>{
-
-    const item=db.items.find(x=>x.id===p.itemId);
-
-    (p.payments||[]).forEach(payment=>{
-
-      rows.push({
-        p,
-        payment,
-        item
-      });
-
-    });
-
-  });
-
-  $("purchasePaymentsBody").innerHTML=rows
-    .reverse()
-    .map(({p,payment,item})=>`
-
-      <tr>
-        <td>${new Date(payment.date).toLocaleDateString()}</td>
-        <td>${esc(p.supplier||"-")}</td>
-        <td>${esc(p.billNo||"-")}</td>
-        <td>${esc(item?.name||"Item")}</td>
-        <td>${M(payment.amount)}</td>
-        <td>${esc(payment.mode||"-")}</td>
-        <td>${esc(payment.transaction||"-")}</td>
-        <td>
-          <button onclick="printPurchasePaymentSlip(
-            db.purchases.find(x=>x.id==='${p.id}'),
-            db.purchases.find(x=>x.id==='${p.id}').payments.find(x=>x.id==='${payment.id}')
-          )">Print</button>
-        </td>
-      </tr>
-
-    `).join("")||
-    '<tr><td colspan="8" class="empty">No payment records</td></tr>';
 
 }
 function addPurchasePayment(id){
@@ -1136,8 +1211,24 @@ function printLastPurchaseSlip(id){
 }
 function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mobile:"",address:""};$("modalContent").innerHTML=`<h3>Customer</h3><div class="form-grid"><input id="cn" placeholder="Name" value="${esc(c.name)}"><input id="cm" placeholder="Mobile" value="${esc(c.mobile)}"><input id="ca" placeholder="Address" value="${esc(c.address)}"></div><br><button class="primary" onclick="saveCustomer('${id}')">Save</button>`;$("modal").classList.remove("hidden")}
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
-function renderCustomers(){let q=($("customerSearch")?.value||"").toLowerCase();$("customersBody").innerHTML=db.customers.filter(c=>(c.name+c.mobile).toLowerCase().includes(q)).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.totalPurchase)}</td><td>${M(c.due)}</td><td><button onclick="customerModal('${c.id}')">Edit</button></td></tr>`).join("")} 
+function renderCustomers(){
+  let q=($("customerSearch")?.value||"").toLowerCase();
 
+  $("customersBody").innerHTML=db.customers
+    .filter(c=>(c.name+c.mobile).toLowerCase().includes(q))
+    .map(c=>`
+      <tr>
+        <td>${esc(c.name)}</td>
+        <td>${esc(c.mobile)}</td>
+        <td>${M(c.totalPurchase)}</td>
+        <td>${M(c.due)}</td>
+        <td>
+          <button onclick="customerModal('${c.id}')">Edit</button>
+          <button class="danger-btn" onclick="deleteCustomer('${c.id}')">Delete</button>
+        </td>
+      </tr>
+    `).join("");
+}
 
 function renderBills(){
   const body=$("billsBody");
