@@ -1276,7 +1276,62 @@ function renderBills(){
     <tr><td colspan="9" class="empty">No bills found</td></tr>
   `;
 }
+function deleteCustomerPayment(id){
 
+  const b=db.bills.find(x=>x.id===id);
+  if(!b)return alert("Payment record not found");
+
+  if(!confirm("Delete this payment receipt? Received amount will be added back to customer due."))return;
+
+  const amount=Number(b.received||0);
+
+  if(amount<=0)return alert("No payment amount to delete.");
+
+  const customer=db.customers.find(c=>c.id===b.customerId);
+
+  if(customer){
+    customer.totalPurchase=Math.max(0,Number(customer.totalPurchase||0)-Number(b.grand||0));
+    customer.due=Number(customer.due||0)+amount;
+  }
+
+  b.received=0;
+  b.due=Number(b.grand||0);
+  b.payment="Credit";
+  b.paymentData={};
+
+  save();
+  refresh();
+
+  alert("Customer payment receipt deleted.");
+}
+function renderCustomerPayments(){
+
+  const body=$("customerPaymentsBody");
+  if(!body)return;
+
+  const rows=(db.bills||[])
+    .filter(b=>Number(b.received||0)>0)
+    .slice()
+    .reverse();
+
+  body.innerHTML=rows.map(b=>`
+    <tr>
+      <td>${new Date(b.date).toLocaleString()}</td>
+      <td>${esc(b.invoice||"-")}</td>
+      <td>${esc(b.customerName||"Walk-in Customer")}</td>
+      <td>${esc(b.mobile||"-")}</td>
+      <td>${M(b.received)}</td>
+      <td>${esc(b.payment||"-")}</td>
+      <td>
+        <button onclick="editBill('${b.id}')">Edit</button>
+        <button class="danger-btn" onclick="deleteCustomerPayment('${b.id}')">Delete</button>
+        <button onclick="printCustomerPaymentSlip('${b.id}')">Print</button>
+      </td>
+    </tr>
+  `).join("")||`
+    <tr><td colspan="7" class="empty">No customer payment records</td></tr>
+  `;
+}
 function printCustomerPaymentSlip(id){
   const b=(db.bills||[]).find(x=>x.id===id);
 
