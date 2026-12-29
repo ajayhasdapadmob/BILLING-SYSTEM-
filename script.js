@@ -81,6 +81,7 @@ function newQuotation(){
   showPage("quotationsPage",document.querySelectorAll(".nav-btn")[3]);
 }
 
+
 function addQuotationItem(){
   const id=$("quotationItemSelect").value;
   const item=db.items.find(i=>String(i.id)===String(id));
@@ -89,17 +90,20 @@ function addQuotationItem(){
   if(!item)return alert("Please select an item");
   if(!qty||qty<=0)return alert("Enter valid quantity");
 
+  const saleRate=Number(item.salePrice ?? item.sale ?? 0);
+
   quotationItems.push({
     itemId:item.id,
     name:item.name,
     modelName:item.modelName||"",
     qty,
-    rate:Number(item.sale||0),
+    rate:saleRate,
     gst:Number(item.gst??db.settings.gst??0)
   });
 
   renderQuotationItems();
 }
+
 
 function renderQuotationItems(){
   $("quotationItemsBody").innerHTML=quotationItems.map((x,n)=>{
