@@ -63,7 +63,11 @@ function refresh(){
   renderPurchasePayments();
 
   $("shopTitle").textContent=db.settings.shop;
-}function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
+}function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");$("chequeBox").classList.add("hidden");
+$("chequeNumber").value="";
+$("chequeBank").value="";
+$("chequeDate").value="";
+$("chequeAmount").value="";document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
 function newQuotation(){
   editingQuotationId=null;
   quotationItems=[];
@@ -492,12 +496,40 @@ function calculate(){
     $("upiQr").src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data="+encodeURIComponent(u);
     $("upiIdDisplay").textContent=db.settings.upi;
   }
-}function status(total){if(pay==="Credit")return"DUE";if(pay==="Multiple")return"PAID";let r=Number($("received").value||0);return r>=total?"PAID":r?"PARTIAL":"UNPAID"}function setPay(p,b){pay=p;payData={};document.querySelectorAll(".pay-btn").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("upiBox").classList.toggle("hidden",p!=="UPI");$("multiBox").classList.toggle("hidden",p!=="Multiple");if(p==="Cash")$("received").value=0;if(p==="UPI")$("received").value=totals().grand;if(p==="Card")$("received").value=totals().grand;if(p==="Credit")$("received").value=0;calculate()}
+}function status(total){if(pay==="Credit")return"DUE";if(pay==="Multiple")return"PAID";let r=Number($("received").value||0);return r>=total?"PAID":r?"PARTIAL":"UNPAID"}function setPay(p,b){
+  pay=p;
+  payData={};
+
+  document.querySelectorAll(".pay-btn").forEach(x=>x.classList.remove("selected"));
+  b.classList.add("selected");
+
+  $("upiBox").classList.toggle("hidden",p!=="UPI");
+  $("multiBox").classList.toggle("hidden",p!=="Multiple");
+  $("chequeBox").classList.toggle("hidden",p!=="Cheque");
+
+  if(p==="Cash")$("received").value=0;
+  if(p==="UPI")$("received").value=totals().grand;
+  if(p==="Card")$("received").value=totals().grand;
+  if(p==="Credit")$("received").value=0;
+
+  if(p==="Cheque"){
+    $("received").value=0;
+    $("chequeNumber").value="";
+    $("chequeBank").value="";
+    $("chequeDate").value=new Date().toISOString().slice(0,10);
+    $("chequeAmount").value=totals().grand;
+  }
+
+  calculate();
+}
 function confirmUPI(){let r=$("upiRef").value.trim();if(!r)return alert("Enter UPI reference");payData={ref:r};$("received").value=totals().grand;calculate()}function applyMultiple(){let x={Cash:+$("mCash").value||0,UPI:+$("mUpi").value||0,Card:+$("mCard").value||0,Credit:+$("mCredit").value||0},s=Object.values(x).reduce((a,b)=>a+b,0);if(Math.abs(s-totals().grand)>.01)return alert("Multiple payment must equal grand total");payData={...x,ref:$("multiRef").value};$("received").value=s;calculate()}
 function deleteBill(id){
   const b=db.bills.find(x=>x.id===id);
   if(!b)return alert("Bill not found");
-
+if(b.payment==="Cheque"&&
+   (b.paymentData?.status==="Cleared"||b.paymentData?.status==="Bounced")){
+  return alert("Processed cheque bill cannot be deleted.");
+}
   const hasPayments=(db.duePayments||[])
     .some(p=>p.customerId===b.customerId);
 
@@ -529,7 +561,10 @@ function deleteBill(id){
 function editBill(id){
   const b=db.bills.find(x=>x.id===id);
   if(!b)return alert("Bill not found");
-
+if(b.payment==="Cheque"&&
+   (b.paymentData?.status==="Cleared"||b.paymentData?.status==="Bounced")){
+  return alert("Processed cheque bill cannot be edited.");
+}
   const hasPayments=(db.duePayments||[])
     .some(p=>p.customerId===b.customerId);
 
@@ -552,7 +587,12 @@ function editBill(id){
 
   $("upiBox").classList.toggle("hidden",pay!=="UPI");
   $("multiBox").classList.toggle("hidden",pay!=="Multiple");
+$("chequeBox").classList.toggle("hidden",pay!=="Cheque");
 
+$("chequeNumber").value=payData.chequeNumber||"";
+$("chequeBank").value=payData.chequeBank||"";
+$("chequeDate").value=payData.chequeDate||"";
+$("chequeAmount").value=payData.chequeAmount||"";
   $("upiRef").value=payData.ref||"";
   $("mCash").value=payData.Cash||0;
   $("mUpi").value=payData.UPI||0;
@@ -588,7 +628,30 @@ function saveBill(){
   let poNumber=$("billPONumber").value.trim();
   let customerState=$("billCustomerState").value||"Karnataka";
 
-  let received=Math.max(0,+($("received").value||0));
+  let received=pay==="Cheque"
+  ?0
+  :Math.max(0,+($("received").value||0));
+
+if(pay==="Cheque"){
+  const chequeNumber=$("chequeNumber").value.trim();
+  const chequeBank=$("chequeBank").value.trim();
+  const chequeDate=$("chequeDate").value;
+  const chequeAmount=Number($("chequeAmount").value||0);
+
+  if(!chequeNumber)return alert("Enter Cheque Number");
+  if(!chequeBank)return alert("Enter Bank Name");
+  if(!chequeDate)return alert("Select Cheque Date");
+  if(chequeAmount<=0)return alert("Enter valid Cheque Amount");
+  if(chequeAmount>t.grand)return alert("Cheque Amount cannot exceed Grand Total");
+
+  payData={
+    chequeNumber,
+    chequeBank,
+    chequeDate,
+    chequeAmount,
+    status:"Pending"
+  };
+}
   let due=Math.max(0,t.grand-received);
 
   if(received>t.grand){
