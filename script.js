@@ -1,5 +1,6 @@
 const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1","aromatic_pos_complete_v1_backup","aromatic_pos_complete_v2_backup"];let db={items:[],bills:[],customers:[],purchases:[],duePayments:[],operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}],settings:{shop:"AROMATIC POS",address:"",phone:"",gstin:"",upi:"9353689775@upi",prefix:"INV",currency:"₹",gst:5,printer:"58",authorization:"",digitalSignature:""}};let bill=[],pay="Cash",payData={};
-let editingBillId=null;let editingPurchaseId=null;let editingQuotationId=null;let op=null;const $=x=>document.getElementById(x),M=n=>`${db.settings.currency}${Number(n||0).toFixed(2)}`,today=()=>new Date().toISOString().slice(0,10);const CLOUD_API="https://intello-electric-backend.onrender.com";
+let editingBillId=null;let editingPurchaseId=null;let editingQuotationId=null;let quotationItems=[];
+let op=null;const $=x=>document.getElementById(x),M=n=>`${db.settings.currency}${Number(n||0).toFixed(2)}`,today=()=>new Date().toISOString().slice(0,10);const CLOUD_API="https://intello-electric-backend.onrender.com";
 let cloudToken="",cloudVersion=0,cloudReady=false,cloudSaving=false,cloudDirty=false,cloudTimer=null,cloudPoll=null;
 function save(){localStorage.setItem(K,JSON.stringify(db));localStorage.setItem(K+"_backup",JSON.stringify(db));if(cloudReady&&!cloudApplying){cloudDirty=true;clearTimeout(cloudTimer);cloudTimer=setTimeout(syncCloud,900)}}
 function hasLocalPOSData(x){return !!(x&&(["items","bills","customers","purchases","duePayments"].some(k=>Array.isArray(x[k])&&x[k].length)))}
@@ -47,6 +48,7 @@ function refresh(){
   dashboard();
   renderItems();
   renderBills();
+  renderQuotations();
   renderCustomers();
   renderDues();
 
@@ -62,6 +64,292 @@ function refresh(){
 
   $("shopTitle").textContent=db.settings.shop;
 }function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
+function newQuotation(){
+  editingQuotationId=null;
+  quotationItems=[];
+  $("quotationFormTitle").textContent="New Quotation";
+  $("quotationCustomerName").value="";
+  $("quotationCustomerMobile").value="";
+  $("quotationCustomerState").value="Karnataka";
+  $("quotationQty").value=1;
+
+  $("quotationItemSelect").innerHTML=
+    '<option value="">Select Item</option>'+
+    db.items.map(i=>`<option value="${i.id}">${i.name} - ${i.modelName||""}</option>`).join("");
+
+  renderQuotationItems();
+  showPage("quotationsPage",document.querySelectorAll(".nav-btn")[3]);
+}
+
+function addQuotationItem(){
+  const id=$("quotationItemSelect").value;
+  const item=db.items.find(i=>String(i.id)===String(id));
+  const qty=Number($("quotationQty").value);
+
+  if(!item)return alert("Please select an item");
+  if(!qty||qty<=0)return alert("Enter valid quantity");
+
+  quotationItems.push({
+    itemId:item.id,
+    name:item.name,
+    modelName:item.modelName||"",
+    qty,
+    rate:Number(item.sale||0),
+    gst:Number(item.gst??db.settings.gst??0)
+  });
+
+  renderQuotationItems();
+}
+
+function renderQuotationItems(){
+  $("quotationItemsBody").innerHTML=quotationItems.map((x,n)=>{
+    const total=x.qty*x.rate*(1+x.gst/100);
+    return `<tr>
+      <td>${esc(x.name)}</td>
+      <td>${x.qty}</td>
+      <td>${M(x.rate)}</td>
+      <td>${x.gst}%</td>
+      <td>${M(total)}</td>
+      <td><button class="danger-btn" onclick="removeQuotationItem(${n})">Remove</button></td>
+    </tr>`;
+  }).join("");
+
+  const total=quotationItems.reduce((s,x)=>s+x.qty*x.rate*(1+x.gst/100),0);
+  $("quotationGrandTotal").textContent=M(total);
+}
+
+function removeQuotationItem(index){
+  quotationItems.splice(index,1);
+  renderQuotationItems();
+}
+function saveQuotation(){
+  if(!quotationItems.length)return alert("Please add at least one item");
+
+  const name=$("quotationCustomerName").value.trim();
+  if(!name)return alert("Enter customer name");
+
+  const total=quotationItems.reduce(
+    (s,x)=>s+x.qty*x.rate*(1+x.gst/100),0
+  );
+
+  const quotation={
+    id:editingQuotationId||("QT"+Date.now()),
+    quotationNo:editingQuotationId
+      ?db.quotations.find(q=>q.id===editingQuotationId)?.quotationNo
+      :"QT-"+Date.now(),
+    date:today(),
+    customerName:name,
+    customerMobile:$("quotationCustomerMobile").value.trim(),
+    customerState:$("quotationCustomerState").value,
+    items:quotationItems.map(x=>({...x})),
+    total
+  };
+
+  if(editingQuotationId){
+    const index=db.quotations.findIndex(q=>q.id===editingQuotationId);
+    if(index>=0)db.quotations[index]=quotation;
+  }else{
+    db.quotations.push(quotation);
+  }
+
+  save();
+  cancelQuotation();
+  renderQuotations();
+  alert("Quotation saved successfully");
+}
+
+function cancelQuotation(){
+  editingQuotationId=null;
+  quotationItems=[];
+  $("quotationFormTitle").textContent="New Quotation";
+  $("quotationCustomerName").value="";
+  $("quotationCustomerMobile").value="";
+  $("quotationCustomerState").value="Karnataka";
+  $("quotationQty").value=1;
+  renderQuotationItems();
+}
+function renderQuotations(){
+  const search=($("quotationSearch").value||"").toLowerCase();
+
+  const list=db.quotations.filter(q=>
+    [q.quotationNo,q.customerName,q.customerMobile]
+      .some(v=>String(v||"").toLowerCase().includes(search))
+  );
+
+  $("quotationsBody").innerHTML=list.map(q=>`
+    <tr>
+      <td>${esc(q.quotationNo)}</td>
+      <td>${esc(q.date)}</td>
+      <td>${esc(q.customerName)}</td>
+      <td>${esc(q.customerMobile||"-")}</td>
+      <td>${M(q.total)}</td>
+      <td>
+        <button onclick="printQuotation('${q.id}')">Print</button>
+        <button onclick="editQuotation('${q.id}')">Edit</button>
+        <button class="danger-btn" onclick="deleteQuotation('${q.id}')">Delete</button>
+        <button class="primary" onclick="convertQuotation('${q.id}')">Convert to Bill</button>
+      </td>
+    </tr>
+  `).join("")||'<tr><td colspan="6" class="empty">No quotations found</td></tr>';
+}
+function editQuotation(id){
+  const q=db.quotations.find(x=>String(x.id)===String(id));
+  if(!q)return alert("Quotation not found");
+
+  editingQuotationId=q.id;
+  quotationItems=(q.items||[]).map(x=>({...x}));
+
+  $("quotationFormTitle").textContent="Edit Quotation";
+  $("quotationCustomerName").value=q.customerName||"";
+  $("quotationCustomerMobile").value=q.customerMobile||"";
+  $("quotationCustomerState").value=q.customerState||"Karnataka";
+
+  $("quotationItemSelect").innerHTML=
+    '<option value="">Select Item</option>'+
+    db.items.map(i=>`<option value="${i.id}">${esc(i.name)} - ${esc(i.modelName||"")}</option>`).join("");
+
+  renderQuotationItems();
+  showPage("quotationsPage",document.querySelectorAll(".nav-btn")[3]);
+}
+
+function deleteQuotation(id){
+  const q=db.quotations.find(x=>String(x.id)===String(id));
+  if(!q)return alert("Quotation not found");
+
+  if(!confirm("Delete this quotation?"))return;
+
+  db.quotations=db.quotations.filter(x=>String(x.id)!==String(id));
+  save();
+  renderQuotations();
+  alert("Quotation deleted");
+}
+function printQuotation(id){
+  const q=db.quotations.find(x=>String(x.id)===String(id));
+  if(!q)return alert("Quotation not found");
+
+  const rows=q.items.map((x,i)=>`
+    <tr>
+      <td>${i+1}</td>
+      <td>${esc(x.name)}<br>${esc(x.modelName||"")}</td>
+      <td>${x.qty}</td>
+      <td>${M(x.rate)}</td>
+      <td>${x.gst}%</td>
+      <td>${M(x.qty*x.rate*(1+x.gst/100))}</td>
+    </tr>
+  `).join("");
+
+  const w=window.open("","_blank");
+  if(!w)return alert("Please allow pop-ups to print quotation");
+
+  w.document.write(`
+    <!doctype html>
+    <html>
+    <head>
+      <title>Quotation ${esc(q.quotationNo)}</title>
+      <style>
+        body{font-family:Arial,sans-serif;padding:25px;color:#222}
+        h1,h2{text-align:center;margin:5px}
+        .center{text-align:center}
+        .line{border-top:1px solid #555;margin:15px 0}
+        .row{display:flex;justify-content:space-between;margin:8px 0}
+        table{width:100%;border-collapse:collapse;margin-top:20px}
+        th,td{border:1px solid #888;padding:9px;text-align:left}
+        th{background:#eee}
+        .total{text-align:right;font-size:20px;font-weight:bold;margin-top:20px}
+        .note{margin-top:35px}
+        @page{size:A4;margin:15mm}
+        @media print{button{display:none}}
+      </style>
+    </head>
+    <body>
+      <h1>${esc(db.settings.shop||"INTELLO ELECTRIC")}</h1>
+      <p class="center">${esc(db.settings.address||"")}</p>
+      <p class="center">Phone: ${esc(db.settings.phone||"")}</p>
+      <div class="line"></div>
+      <h2>QUOTATION</h2>
+      <div class="row"><b>Quotation No: ${esc(q.quotationNo)}</b><b>Date: ${esc(q.date)}</b></div>
+      <p><b>Customer:</b> ${esc(q.customerName)}</p>
+      <p><b>Mobile:</b> ${esc(q.customerMobile||"-")}</p>
+      <p><b>State:</b> ${esc(q.customerState||"Karnataka")}</p>
+      <table>
+        <thead><tr><th>Sl.</th><th>Item</th><th>Qty</th><th>Rate</th><th>GST</th><th>Total</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="total">Grand Total: ${M(q.total)}</div>
+      <div class="note">
+        <p><b>Note:</b> This is a quotation only, not a tax invoice.</p>
+        <p>Prices and availability are subject to confirmation.</p>
+        <br><br>
+        <p>Authorized Signature: __________________</p>
+      </div>
+      <button onclick="window.print()">Print Quotation</button>
+    </body>
+    </html>
+  `);
+
+  w.document.close();
+}
+function convertQuotation(id){
+  const q=db.quotations.find(x=>String(x.id)===String(id));
+  if(!q)return alert("Quotation not found");
+
+  if(!q.items||!q.items.length)
+    return alert("Quotation has no items");
+
+  // Check item availability and total required stock
+  const required={};
+
+  for(const x of q.items){
+    const item=db.items.find(i=>String(i.id)===String(x.itemId));
+
+    if(!item)
+      return alert("Item not found: "+x.name);
+
+    required[x.itemId]=(required[x.itemId]||0)+Number(x.qty||0);
+  }
+
+  for(const itemId in required){
+    const item=db.items.find(i=>String(i.id)===String(itemId));
+
+    if(required[itemId]>Number(item.stock||0)){
+      return alert("Insufficient stock for "+item.name);
+    }
+  }
+
+  if(!confirm("Convert this quotation into a new bill?"))
+    return;
+
+  // Start a fresh bill
+  newBill();
+
+  $("billCustomerName").value=q.customerName||"";
+  $("billCustomerMobile").value=q.customerMobile||"";
+  $("billCustomerState").value=q.customerState||"Karnataka";
+
+  // Copy quotation items into billing
+  bill=q.items.map(x=>({
+    itemId:x.itemId,
+    qty:Number(x.qty||0),
+    rate:Number(x.rate||0),
+    gst:Number(x.gst||0),
+    discount:0,
+    deliveryDate:today(),
+    guarantee:""
+  }));
+
+  pay="Cash";
+  payData={};
+
+  renderBill();
+  calculate();
+
+  showPage(
+    "billingPage",
+    document.querySelector('.nav-btn[onclick*="billingPage"]')
+  );
+
+  alert("Quotation converted. Please check the bill and click Save Bill.");
+}
 function populateItems(){
   console.log("Total Items:", db.items.length);
   console.log("Items Data:", db.items);
