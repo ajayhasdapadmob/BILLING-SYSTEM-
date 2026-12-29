@@ -1,4 +1,5 @@
-const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1","aromatic_pos_complete_v1_backup","aromatic_pos_complete_v2_backup"];let db={items:[],bills:[],customers:[],purchases:[],duePayments:[],operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}],settings:{shop:"AROMATIC POS",address:"",phone:"",gstin:"",upi:"9353689775@upi",prefix:"INV",currency:"₹",gst:5,printer:"58",authorization:"",digitalSignature:""}};let bill=[],pay="Cash",payData={};let op=null;const $=x=>document.getElementById(x),M=n=>`${db.settings.currency}${Number(n||0).toFixed(2)}`,today=()=>new Date().toISOString().slice(0,10);const CLOUD_API="https://intello-electric-backend.onrender.com";
+const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1","aromatic_pos_complete_v1_backup","aromatic_pos_complete_v2_backup"];let db={items:[],bills:[],customers:[],purchases:[],duePayments:[],operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}],settings:{shop:"AROMATIC POS",address:"",phone:"",gstin:"",upi:"9353689775@upi",prefix:"INV",currency:"₹",gst:5,printer:"58",authorization:"",digitalSignature:""}};let bill=[],pay="Cash",payData={};
+let editingBillId=null;let op=null;const $=x=>document.getElementById(x),M=n=>`${db.settings.currency}${Number(n||0).toFixed(2)}`,today=()=>new Date().toISOString().slice(0,10);const CLOUD_API="https://intello-electric-backend.onrender.com";
 let cloudToken="",cloudVersion=0,cloudReady=false,cloudSaving=false,cloudDirty=false,cloudTimer=null,cloudPoll=null;
 function save(){localStorage.setItem(K,JSON.stringify(db));localStorage.setItem(K+"_backup",JSON.stringify(db));if(cloudReady&&!cloudApplying){cloudDirty=true;clearTimeout(cloudTimer);cloudTimer=setTimeout(syncCloud,900)}}
 function hasLocalPOSData(x){return !!(x&&(["items","bills","customers","purchases","duePayments"].some(k=>Array.isArray(x[k])&&x[k].length)))}
@@ -45,6 +46,7 @@ function logout(){clearInterval(cloudPoll);cloudReady=false;cloudToken="";sessio
 function refresh(){
   dashboard();
   renderItems();
+  renderBills();
   renderCustomers();
   renderDues();
 
@@ -59,7 +61,7 @@ function refresh(){
   renderPurchasePayments();
 
   $("shopTitle").textContent=db.settings.shop;
-}function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
+}function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
 function populateItems(){
   console.log("Total Items:", db.items.length);
   console.log("Items Data:", db.items);
@@ -200,7 +202,84 @@ function calculate(){
   }
 }function status(total){if(pay==="Credit")return"DUE";if(pay==="Multiple")return"PAID";let r=Number($("received").value||0);return r>=total?"PAID":r?"PARTIAL":"UNPAID"}function setPay(p,b){pay=p;payData={};document.querySelectorAll(".pay-btn").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("upiBox").classList.toggle("hidden",p!=="UPI");$("multiBox").classList.toggle("hidden",p!=="Multiple");if(p==="Cash")$("received").value=0;if(p==="UPI")$("received").value=totals().grand;if(p==="Card")$("received").value=totals().grand;if(p==="Credit")$("received").value=0;calculate()}
 function confirmUPI(){let r=$("upiRef").value.trim();if(!r)return alert("Enter UPI reference");payData={ref:r};$("received").value=totals().grand;calculate()}function applyMultiple(){let x={Cash:+$("mCash").value||0,UPI:+$("mUpi").value||0,Card:+$("mCard").value||0,Credit:+$("mCredit").value||0},s=Object.values(x).reduce((a,b)=>a+b,0);if(Math.abs(s-totals().grand)>.01)return alert("Multiple payment must equal grand total");payData={...x,ref:$("multiRef").value};$("received").value=s;calculate()}
+function deleteBill(id){
+  const b=db.bills.find(x=>x.id===id);
+  if(!b)return alert("Bill not found");
 
+  const hasPayments=(db.duePayments||[])
+    .some(p=>p.customerId===b.customerId);
+
+  if(hasPayments){
+    return alert("This bill cannot be deleted because customer due payments are recorded separately.");
+  }
+
+  if(!confirm("Delete invoice "+b.invoice+"? This action cannot be undone."))return;
+
+  (b.items||[]).forEach(x=>{
+    const item=db.items.find(i=>i.id===x.itemId);
+    if(item)item.stock=(Number(item.stock)||0)+Number(x.qty||0);
+  });
+
+  const customer=db.customers.find(c=>c.id===b.customerId);
+
+  if(customer){
+    customer.totalPurchase=Math.max(0,(Number(customer.totalPurchase)||0)-Number(b.grand||0));
+    customer.due=Math.max(0,(Number(customer.due)||0)-Number(b.due||0));
+  }
+
+  db.bills=db.bills.filter(x=>x.id!==id);
+
+  save();
+  refresh();
+
+  alert("Bill deleted successfully.");
+}
+function editBill(id){
+  const b=db.bills.find(x=>x.id===id);
+  if(!b)return alert("Bill not found");
+
+  const hasPayments=(db.duePayments||[])
+    .some(p=>p.customerId===b.customerId);
+
+  if(hasPayments){
+    return alert("This bill cannot be edited because customer due payments are recorded separately.");
+  }
+
+  editingBillId=id;
+  bill=structuredClone(b.items||[]);
+  pay=b.payment||"Cash";
+  payData=structuredClone(b.paymentData||{});
+
+  $("billNo").textContent=b.invoice||"";
+  $("billCustomerName").value=b.customerName||"";
+  $("billCustomerMobile").value=b.mobile||"";
+  $("billCustomerState").value=b.customerState||"Karnataka";
+  $("billPONumber").value=b.poNumber||"";
+  $("overallDiscount").value=b.odPct||0;
+  $("received").value=b.received||0;
+
+  $("upiBox").classList.toggle("hidden",pay!=="UPI");
+  $("multiBox").classList.toggle("hidden",pay!=="Multiple");
+
+  $("upiRef").value=payData.ref||"";
+  $("mCash").value=payData.Cash||0;
+  $("mUpi").value=payData.UPI||0;
+  $("mCard").value=payData.Card||0;
+  $("mCredit").value=payData.Credit||0;
+  $("multiRef").value=payData.ref||"";
+
+  document.querySelectorAll(".pay-btn").forEach(x=>{
+    x.classList.toggle("selected",
+      x.textContent.trim().toLowerCase().includes(pay.toLowerCase())
+    );
+  });
+
+  renderBill();
+  calculate();
+
+  showPage("billingPage",document.querySelector('[onclick*="billingPage"]'));
+alert("Bill loaded. Ab changes karke Update Bill dabaiye.");
+}
 function saveBill(){
   if(!bill.length)return alert("Add items");
 
@@ -214,9 +293,122 @@ function saveBill(){
 
   let name=$("billCustomerName").value.trim()||"Walk-in Customer";
   let mobile=$("billCustomerMobile").value.trim();
-  let c=db.customers.find(x=>mobile&&x.mobile===mobile);
   let poNumber=$("billPONumber").value.trim();
   let customerState=$("billCustomerState").value||"Karnataka";
+
+  let received=Math.max(0,+($("received").value||0));
+  let due=Math.max(0,t.grand-received);
+
+  if(received>t.grand){
+    return alert("Received amount cannot exceed Grand Total");
+  }
+
+  // EDIT EXISTING BILL
+  if(editingBillId){
+    const old=db.bills.find(x=>x.id===editingBillId);
+    if(!old)return alert("Original bill not found");
+
+    if((db.duePayments||[]).some(p=>p.customerId===old.customerId)){
+      return alert("This bill cannot be edited because customer due payments are recorded separately.");
+    }
+
+    // Check stock before changing anything
+    const required={};
+
+    bill.forEach(x=>{
+      required[x.itemId]=(required[x.itemId]||0)+Number(x.qty||0);
+    });
+
+    const oldQty={};
+
+    (old.items||[]).forEach(x=>{
+      oldQty[x.itemId]=(oldQty[x.itemId]||0)+Number(x.qty||0);
+    });
+
+    for(const itemId in required){
+      const item=db.items.find(x=>x.id===itemId);
+      if(!item)return alert("An item in this bill no longer exists.");
+
+      const available=(Number(item.stock)||0)+(oldQty[itemId]||0);
+
+      if(required[itemId]>available){
+        return alert("Insufficient stock for "+item.name);
+      }
+    }
+
+    const oldCustomer=db.customers.find(c=>c.id===old.customerId);
+
+    let customer=db.customers.find(c=>mobile&&c.mobile===mobile);
+
+    if(mobile&&!customer){
+      customer={
+        id:uid("C"),
+        name,
+        mobile,
+        totalPurchase:0,
+        due:0
+      };
+      db.customers.push(customer);
+    }
+
+    // Restore old bill stock
+    (old.items||[]).forEach(x=>{
+      const item=db.items.find(i=>i.id===x.itemId);
+      if(item)item.stock=(Number(item.stock)||0)+Number(x.qty||0);
+    });
+
+    // Deduct updated bill stock
+    bill.forEach(x=>{
+      const item=db.items.find(i=>i.id===x.itemId);
+      if(item)item.stock-=Number(x.qty||0);
+    });
+
+    // Update customer totals
+    if(oldCustomer){
+      oldCustomer.totalPurchase=Math.max(0,(Number(oldCustomer.totalPurchase)||0)-Number(old.grand||0));
+      oldCustomer.due=Math.max(0,(Number(oldCustomer.due)||0)-Number(old.due||0));
+    }
+
+    if(customer){
+      customer.name=name;
+      customer.totalPurchase=(Number(customer.totalPurchase)||0)+t.grand;
+      customer.due=(Number(customer.due)||0)+due;
+    }
+
+    // Update existing invoice, keeping its invoice number and date
+    Object.assign(old,{
+      customerId:customer?.id||"",
+      customerName:name,
+      mobile,
+      customerState,
+      poNumber,
+      gstRates:{
+        cgst:Number(db.settings.cgst||0),
+        sgst:Number(db.settings.sgst||0),
+        igst:Number(db.settings.igst||0)
+      },
+      items:structuredClone(bill),
+      ...t,
+      payment:pay,
+      paymentData:structuredClone(payData),
+      received,
+      due,
+      authorization:db.settings.authorization||"",
+      digitalSignature:db.settings.digitalSignature||"",
+      operator:op?.id||""
+    });
+
+    editingBillId=null;
+    save();
+    alert("Bill updated: "+old.invoice);
+    printBill(old);
+    newBill();
+    refresh();
+    return;
+  }
+
+  // SAVE NEW BILL
+  let c=db.customers.find(x=>mobile&&x.mobile===mobile);
 
   if(mobile&&!c){
     c={
@@ -227,13 +419,6 @@ function saveBill(){
       due:0
     };
     db.customers.push(c);
-  }
-
-  let received=Math.max(0,+($("received").value||0));
-  let due=Math.max(0,t.grand-received);
-
-  if(received>t.grand){
-    return alert("Received amount cannot exceed Grand Total");
   }
 
   if(c){
@@ -255,10 +440,10 @@ function saveBill(){
     mobile,
     customerState,
     gstRates:{
-  cgst:Number(db.settings.cgst||0),
-  sgst:Number(db.settings.sgst||0),
-  igst:Number(db.settings.igst||0)
-},
+      cgst:Number(db.settings.cgst||0),
+      sgst:Number(db.settings.sgst||0),
+      igst:Number(db.settings.igst||0)
+    },
     poNumber,
     items:structuredClone(bill),
     ...t,
@@ -279,7 +464,6 @@ function saveBill(){
   newBill();
   refresh();
 }
-
 function billMarkup(b){
   const width=db.settings.printer||"58";
   const signUrl=new URL("./images/ajay-sign.png",location.href).href;
@@ -954,33 +1138,54 @@ function customerModal(id=""){let c=db.customers.find(x=>x.id===id)||{name:"",mo
 function saveCustomer(id){let d={name:$("cn").value.trim(),mobile:$("cm").value.trim(),address:$("ca").value};if(!d.name)return alert("Name required");if(id)Object.assign(db.customers.find(x=>x.id===id),d);else db.customers.push({id:uid("C"),...d,totalPurchase:0,due:0});save();closeModal();refresh()}
 function renderCustomers(){let q=($("customerSearch")?.value||"").toLowerCase();$("customersBody").innerHTML=db.customers.filter(c=>(c.name+c.mobile).toLowerCase().includes(q)).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.mobile)}</td><td>${M(c.totalPurchase)}</td><td>${M(c.due)}</td><td><button onclick="customerModal('${c.id}')">Edit</button></td></tr>`).join("")} 
 
-function renderCustomerPayments(){
-  const body=$("customerPaymentsBody");
+
+function renderBills(){
+  const body=$("billsBody");
   if(!body)return;
 
+  const q=($("billSearch")?.value||"").toLowerCase();
+
   const rows=(db.bills||[])
+    .filter(b=>
+      String(b.invoice||"").toLowerCase().includes(q)||
+      String(b.customerName||"").toLowerCase().includes(q)||
+      String(b.mobile||"").toLowerCase().includes(q)
+    )
     .slice()
     .reverse();
 
   body.innerHTML=rows.map(b=>`
     <tr>
-      <td>${new Date(b.date).toLocaleString()}</td>
       <td>${esc(b.invoice||"-")}</td>
+      <td>${new Date(b.date).toLocaleDateString("en-IN")}</td>
       <td>${esc(b.customerName||"Walk-in Customer")}</td>
       <td>${esc(b.mobile||"-")}</td>
+      <td>${M(b.grand)}</td>
       <td>${M(b.received)}</td>
+      <td>${M(b.due)}</td>
       <td>${esc(b.payment||"-")}</td>
       <td>
         <button class="secondary"
-          onclick="printBill(db.bills.find(x=>x.id==='${b.id}'))">
-          Print
-        </button>
+  onclick="printBill(db.bills.find(x=>x.id==='${b.id}'))">
+  Print
+</button>
+
+<button class="secondary"
+  onclick="editBill('${b.id}')">
+  Edit
+</button>
+
+<button class="danger-btn"
+  onclick="deleteBill('${b.id}')">
+  Delete
+</button>
       </td>
     </tr>
-  `).join("") || `
-    <tr><td colspan="7" class="empty">No customer payment records</td></tr>
+  `).join("")||`
+    <tr><td colspan="9" class="empty">No bills found</td></tr>
   `;
 }
+
 function printCustomerPaymentSlip(id){
   const b=(db.bills||[]).find(x=>x.id===id);
 
