@@ -974,8 +974,14 @@ const paperWidth=width==="A4"?"210mm":width+"mm";
 .print-80 .print-items{font-size:9px}
 .print-80 .print-header{align-items:center}
 
-.print-A4{width:210mm;padding:14mm;box-sizing:border-box}
-
+.print-A4{
+  width:210mm;
+  min-height:297mm;
+  padding:8mm;
+  box-sizing:border-box;
+  border:1px solid #111;
+  font-size:11px;
+}
 html,body{
   width:${paperWidth};
   margin:0;
