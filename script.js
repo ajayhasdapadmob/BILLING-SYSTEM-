@@ -980,7 +980,79 @@ html,body{
   width:${paperWidth};
   margin:0;
   padding:0;
-}.print-A4 .shop-block h1{font-size:24px}.print-A4 .print-meta{font-size:11px;gap:7px 18px}.print-A4 .print-meta>div:nth-child(2),.print-A4 .print-meta>div:nth-child(4){text-align:right;align-items:flex-end}.print-A4 .print-items{font-size:11px}.print-A4 .print-items th,.print-A4 .print-items td{padding:7px 5px}.print-A4 .print-summary{font-size:11px}.print-A4 .totals-box{min-width:220px}.print-A4 .grand{font-size:15px}@page{
+}.print-A4 .shop-block h1{font-size:24px}.print-A4 .print-meta{font-size:11px;gap:7px 18px}.print-A4 .print-meta>div:nth-child(2),.print-A4 .print-meta>div:nth-child(4){text-align:right;align-items:flex-end}.print-A4 .print-items{font-size:11px}.print-A4 .print-items th,.print-A4 .print-items td{padding:7px 5px}.print-A4 .print-summary{font-size:11px}.print-A4 .totals-box{min-width:220px}.print-A4 .grand{font-size:15px}/* INTELLO ELECTRIC A4 TAX INVOICE DESIGN */
+.print-A4{
+  width:210mm;
+  min-height:297mm;
+  padding:8mm;
+  border:1px solid #111;
+  font-size:11px;
+}
+
+.print-A4 .print-header{
+  border-bottom:2px solid #111;
+  padding-bottom:8px;
+  align-items:center;
+}
+
+.print-A4 .print-logo{
+  width:85px;
+  height:55px;
+}
+
+.print-A4 .shop-block h1{
+  font-size:25px;
+  font-weight:900;
+}
+
+.print-A4 .invoice-badge{
+  background:#111;
+  color:white;
+  padding:8px;
+}
+
+.print-A4 .print-meta{
+  border:1px solid #111;
+  padding:10px;
+  margin-bottom:12px;
+  grid-template-columns:1fr 1fr;
+}
+
+.print-A4 .print-items{
+  border:1px solid #111;
+  font-size:10px;
+}
+
+.print-A4 .print-items th,
+.print-A4 .print-items td{
+  border:1px solid #111;
+  padding:8px 5px;
+}
+
+.print-A4 .print-summary{
+  border:1px solid #111;
+  padding:8px;
+  align-items:flex-start;
+}
+
+.print-A4 .summary-left{
+  font-size:10px;
+}
+
+.print-A4 .totals-box{
+  border-left:1px solid #111;
+  padding-left:10px;
+}
+
+.print-A4 .authorization-block{
+  border-top:1px solid #111;
+  padding-top:12px;
+}
+
+.print-A4 .print-footer{
+  border-top:1px solid #111;
+  padding-top:10px;
+}@page{
   size:${pageSize};
   margin:0;
 }.print-58{page-break-after:auto}@media print{body{margin:0}.print-sheet{box-shadow:none}}
