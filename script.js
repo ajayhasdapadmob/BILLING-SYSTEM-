@@ -857,7 +857,7 @@ const amountInWords = (num) => {
   const amountWords=numberToWords(b.grand);
   return `<div class="print-sheet print-${width}">
     <header class="print-header">
-      <img class="print-logo" src="./images/icon-192.png" onerror="this.style.display='none'">
+     <img class="print-logo" src="./images/intello-electric-logo.png" onerror="this.style.display='none'">
       <div class="shop-block">
         <h1>${esc(db.settings.shop||"AROMATIC POS")}</h1>
         ${db.settings.address?`<div>${esc(db.settings.address)}</div>`:""}
@@ -1001,9 +1001,21 @@ html,body{
   align-items:center;
 }
 
+.print-A4 .print-header{
+  display:block;
+  text-align:center;
+}
+
 .print-A4 .print-logo{
-  width:85px;
-  height:55px;
+  display:block;
+  width:170mm;
+  height:48mm;
+  object-fit:contain;
+  margin:0 auto 5px;
+}
+
+.print-A4 .shop-block h1{
+  display:none;
 }
 
 .print-A4 .shop-block h1{
@@ -1012,9 +1024,18 @@ html,body{
 }
 
 .print-A4 .invoice-badge{
+  display:block;
+  width:100%;
   background:#111;
-  color:white;
-  padding:8px;
+  color:#fff;
+  text-align:center;
+  padding:5px;
+  margin-top:5px;
+  font-size:12px;
+}
+
+.print-A4 .invoice-badge b{
+  font-size:12px;
 }
 
 .print-A4 .print-meta{
