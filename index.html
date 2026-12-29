@@ -96,7 +96,57 @@
 </section>
   <section id="quotationsPage" class="page hidden">
   <div class="page-header">
-    <h2>Quotation History</h2>
+  <h2>Quotation History</h2>
+</div>
+
+<div class="card">
+  <h3 id="quotationFormTitle">New Quotation</h3>
+
+  <label>Customer Name
+    <input id="quotationCustomerName" placeholder="Customer name">
+  </label>
+
+  <label>Mobile Number
+    <input id="quotationCustomerMobile" placeholder="Mobile number">
+  </label>
+
+  <label>Customer State
+    <input id="quotationCustomerState" value="Karnataka">
+  </label>
+
+  <div class="form-grid">
+    <label>Select Item
+      <select id="quotationItemSelect"></select>
+    </label>
+
+    <label>Quantity
+      <input id="quotationQty" type="number" min="1" value="1">
+    </label>
+
+    <button type="button" onclick="addQuotationItem()">Add Item</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Qty</th>
+          <th>Rate</th>
+          <th>GST</th>
+          <th>Total</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="quotationItemsBody"></tbody>
+    </table>
+  </div>
+
+  <h3>Total: <span id="quotationGrandTotal">₹0.00</span></h3>
+
+  <button type="button" onclick="saveQuotation()">Save Quotation</button>
+  <button type="button" onclick="cancelQuotation()">Cancel</button>
+</div>
     <button onclick="newQuotation()">+ New Quotation</button>
   </div>
   <input id="quotationSearch" placeholder="Search quotation..." oninput="renderQuotations()">
