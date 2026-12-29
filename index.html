@@ -54,10 +54,27 @@
 <div class="panel"><div class="bill-head"><h3>Current Bill</h3><span id="billStatus">UNPAID</span></div><div class="table-container"><table><thead><tr><th>Item</th><th>Model</th><th>Qty</th><th>Rate</th><th>Actual MRP</th><th>Delivery</th><th>Guarantee</th><th>Disc</th><th>GST</th><th>Total</th><th></th></tr></thead><tbody id="billBody"></tbody></table></div>
 
 <div class="bill-summary"><label>Overall Discount (%) <input id="overallDiscount" type="number" value="0" min="0" max="100" step="0.01" placeholder="Example: 10" oninput="calculate()"></label><div>Subtotal <b id="subtotal">₹0</b></div><div>Item Discount <b id="itemDiscount">₹0</b></div><div>Taxable <b id="taxable">₹0</b></div><div>CGST <b id="cgstTotal">₹0</b></div><div>SGST <b id="sgstTotal">₹0</b></div><div>IGST <b id="igstTotal">₹0</b></div><div>Round-off <b id="roundOff">₹0</b></div><div class="grand-total">Grand Total <b id="grandTotal">₹0</b></div></div>
-<div class="payment-box"><h3>Payment</h3><div class="payment-buttons"><button class="pay-btn selected" onclick="setPay('Cash',this)">💵 Cash</button><button class="pay-btn" onclick="setPay('UPI',this)">📱 UPI</button><button class="pay-btn" onclick="setPay('Card',this)">💳 Card</button><button class="pay-btn" onclick="setPay('Credit',this)">📒 Due</button><button class="pay-btn" onclick="setPay('Multiple',this)">➗ Multiple</button></div>
+<div class="payment-box"><h3>Payment</h3><div class="payment-buttons"><button class="pay-btn selected" onclick="setPay('Cash',this)">💵 Cash</button><button class="pay-btn" onclick="setPay('UPI',this)">📱 UPI</button><button class="pay-btn" onclick="setPay('Card',this)">💳 Card</button><button class="pay-btn" onclick="setPay('Credit',this)">📒 Due</button><button class="pay-btn" onclick="setPay('Multiple',this)">➗ Multiple</button><button class="pay-btn" onclick="setPay('Cheque',this)">📝 Cheque</button></div>
 <div id="upiBox" class="upi-box hidden"><b>UPI QR</b><strong id="upiAmount">₹0</strong><img id="upiQr"><p id="upiIdDisplay"></p><input id="upiRef" placeholder="Transaction / UTR Reference"><button class="primary full" onclick="confirmUPI()">Confirm UPI</button></div>
 <div id="multiBox" class="upi-box hidden"><div class="form-grid"><input id="mCash" type="number" placeholder="Cash"><input id="mUpi" type="number" placeholder="UPI"><input id="mCard" type="number" placeholder="Card"><input id="mCredit" type="number" placeholder="Credit"></div><input id="multiRef" placeholder="Reference"><button class="primary full" onclick="applyMultiple()">Apply Multiple</button></div>
-<div class="form-grid"><label>Amount Received<input id="received" type="number" value="0" oninput="calculate()"></label><label>Change / Balance<input id="change" readonly></label></div></div>
+<div id="chequeBox" class="upi-box hidden">
+  <div class="form-grid">
+    <label>Cheque Number
+      <input id="chequeNumber" placeholder="Enter cheque number">
+    </label>
+    <label>Bank Name
+      <input id="chequeBank" placeholder="Enter bank name">
+    </label>
+    <label>Cheque Date
+      <input id="chequeDate" type="date">
+    </label>
+    <label>Cheque Amount
+      <input id="chequeAmount" type="number" min="0" placeholder="Enter amount">
+    </label>
+  </div>
+  <p>Cheque Status: Pending</p>
+</div>
+  <div class="form-grid"><label>Amount Received<input id="received" type="number" value="0" oninput="calculate()"></label><label>Change / Balance<input id="change" readonly></label></div></div>
 <div class="bill-actions"><button class="danger-btn" onclick="newBill()">Clear</button><button class="print-btn" onclick="previewBill()">Print Preview</button><button class="save-btn" onclick="saveBill()">💾 Save Bill</button></div></div></div></section>
 <section id="billsPage" class="page">
   <div class="page-title">
