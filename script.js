@@ -799,7 +799,22 @@ const settingIGST=Number(b.gstRates?.igst ?? db.settings.igst ?? 0);
     }
 
     const total=taxable+gstAmt;
+const amountInWords = (num) => {
+  const a = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  const b = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
 
+  function words(n) {
+    if (n < 20) return a[n];
+    if (n < 100) return b[Math.floor(n/10)] + (n%10 ? " " + a[n%10] : "");
+    if (n < 1000) return a[Math.floor(n/100)] + " Hundred" + (n%100 ? " " + words(n%100) : "");
+    if (n < 100000) return words(Math.floor(n/1000)) + " Thousand" + (n%1000 ? " " + words(n%1000) : "");
+    if (n < 10000000) return words(Math.floor(n/100000)) + " Lakh" + (n%100000 ? " " + words(n%100000) : "");
+    return words(Math.floor(n/10000000)) + " Crore" + (n%10000000 ? " " + words(n%10000000) : "");
+  }
+
+  num = Math.round(Number(num) || 0);
+  return "Rupees " + (num ? words(num) : "Zero") + " Only";
+};
     return `<tr>
       <td class="item-name">
         <b>${esc(i?.name||"Item")}</b>
@@ -821,7 +836,25 @@ const settingIGST=Number(b.gstRates?.igst ?? db.settings.igst ?? 0);
   const received=Number(b.received||0);
   const due=Number(b.due||0);
   const change=Math.max(0,received-Number(b.grand||0));
+  function numberToWords(num){
+    const ones=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+    const tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
 
+    function words(n){
+      if(n===0)return "";
+      if(n<20)return ones[n];
+      if(n<100)return tens[Math.floor(n/10)]+(n%10?" "+ones[n%10]:"");
+      if(n<1000)return ones[Math.floor(n/100)]+" Hundred"+(n%100?" "+words(n%100):"");
+      if(n<100000)return words(Math.floor(n/1000))+" Thousand"+(n%1000?" "+words(n%1000):"");
+      if(n<10000000)return words(Math.floor(n/100000))+" Lakh"+(n%100000?" "+words(n%100000):"");
+      return words(Math.floor(n/10000000))+" Crore"+(n%10000000?" "+words(n%10000000):"");
+    }
+
+    const value=Math.round(Number(num)||0);
+    return "Rupees "+(value===0?"Zero":words(value))+" Only";
+  }
+
+  const amountWords=numberToWords(b.grand);
   return `<div class="print-sheet print-${width}">
     <header class="print-header">
       <img class="print-logo" src="./images/icon-192.png" onerror="this.style.display='none'">
@@ -840,8 +873,13 @@ const settingIGST=Number(b.gstRates?.igst ?? db.settings.igst ?? 0);
     <div class="print-meta">
       <div><b>Bill No.</b><span>${esc(b.invoice)}</span></div>
       <div><b>Date & Time</b><span>${new Date(b.date).toLocaleString()}</span></div>
-      <div><b>Customer</b><span>${esc(b.customerName||"Walk-in Customer")}</span></div>
-      <div><b>Mobile</b><span>${esc(b.mobile||"-")}</span></div>
+      
+<div class="customer-info">
+  <b>Customer</b>
+  <span>${esc(b.customerName||"Walk-in Customer")}</span>
+  <small>Mobile: ${esc(b.mobile||"-")}</small>
+</div>
+
       <div><b>PO Number</b><span>${esc(b.poNumber||"-")}</span></div>
     </div>
 
@@ -876,7 +914,10 @@ const settingIGST=Number(b.gstRates?.igst ?? db.settings.igst ?? 0);
         ${Number(b.sgst||0)>0?`<div><span>SGST</span><b>${M(b.sgst)}</b></div>`:""}
         ${Number(b.igst||0)>0?`<div><span>IGST</span><b>${M(b.igst)}</b></div>`:""}
         <div><span>Round-off</span><b>${M(b.round)}</b></div>
-        <div class="grand"><span>Grand Total</span><b>${M(b.grand)}</b></div>
+       <div class="grand"><span>Grand Total</span><b>${M(b.grand)}</b></div>
+<div style="font-size:9px;margin-top:6px;padding:5px 0;border-top:1px dotted #777;line-height:1.5;">
+  <b>Amount in Words:</b> ${amountWords}
+</div>
         <div><span>Received</span><b>${M(received)}</b></div>
         ${change>0?`<div><span>Change Return</span><b>${M(change)}</b></div>`:""}
         ${due>0?`<div class="due"><span>Balance / Due</span><b>${M(due)}</b></div>`:""}
@@ -887,6 +928,20 @@ const settingIGST=Number(b.gstRates?.igst ?? db.settings.igst ?? 0);
       <div class="authorization-title">Authorization Signature</div>
       <img class="authorization-signature" src="${signUrl}" alt="Authorization Signature">
     </div>
+
+<div style="margin-top:18px;padding-top:10px;border-top:1px solid #999;font-size:10px;line-height:1.5;page-break-inside:avoid;">
+  <strong>IMPORTANT NOTES &amp; TERMS</strong>
+  <ol style="padding-left:18px;margin:6px 0;">
+    <li>Goods once sold will not be taken back or exchanged unless agreed by management.</li>
+    <li>Warranty is subject to the manufacturer's terms and conditions.</li>
+    <li>Please check the goods at the time of delivery.</li>
+    <li>Payment once made is non-refundable unless applicable under company policy.</li>
+    <li>Please keep this invoice for future reference and warranty claims.</li>
+    <li>Any applicable warranty claim must be supported by this invoice.</li>
+  </ol>
+  <strong>Thank you for choosing INTELLO ELECTRIC!</strong>
+  <p style="margin-top:5px;">This is a computer-generated invoice.</p>
+</div>
 
     <footer class="print-footer">
       <b>Thank you for your business!</b>
