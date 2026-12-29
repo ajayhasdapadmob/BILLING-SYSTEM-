@@ -473,7 +473,57 @@ function itemModal(id=""){let i=db.items.find(x=>x.id===id)||{name:"",modelName:
   </select>
 </label><label><span>Purchase Price</span><input id="mp" type="number" placeholder="Purchase price" value="${i.purchase}"></label><label><span>Selling Price</span><input id="ms" type="number" placeholder="Selling price" value="${i.salePrice}"></label><label><span>Actual MRP</span><input id="mactualmrp" type="number" placeholder="Actual MRP" value="${i.actualMrp??i.mrp??0}"></label><label><span>GST (%)</span><input id="mg" type="number" placeholder="Example: 5, 12, 18" value="${i.gst}"></label><label><span>Opening Stock</span><input id="mq" type="number" placeholder="Starting stock quantity" value="${i.stock}"></label><label><span>Low Stock Alert</span><input id="mi" type="number" placeholder="Example: 2" value="${i.min}"></label></div><br><button class="primary" onclick="saveItem('${id}')">Save Item</button>`;$("modal").classList.remove("hidden")}
 function saveItem(id){let d={name:$("mn").value.trim(),modelName:$("mmodel").value.trim(),barcode:$("mb").value.trim(),unit:$("mu").value||"pcs",purchase:+$("mp").value||0,salePrice:+$("ms").value||0,mrp:+$("mactualmrp").value||0,actualMrp:+$("mactualmrp").value||0,gst:+$("mg").value||0,stock:+$("mq").value||0,openingStock:id?(db.items.find(x=>x.id===id)?.openingStock??db.items.find(x=>x.id===id)?.stock??(+$('mq').value||0)):(+$('mq').value||0),min:+$("mi").value||0};if(!d.name)return alert("Name required");if(id)Object.assign(db.items.find(x=>x.id===id),d);else db.items.push({id:uid("I"),...d});save();closeModal();refresh()}
-function renderItems(){let q=($("itemSearch")?.value||"").toLowerCase();$("itemsBody").innerHTML=db.items.filter(i=>(i.name+" "+i.modelName+" "+i.barcode).toLowerCase().includes(q)).map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.modelName||"-")}</td><td>${esc(i.barcode)}</td><td>${esc(i.unit)}</td><td>${M(i.purchase)}</td><td>${M(i.salePrice)}</td><td>${M(i.actualMrp??i.mrp)}</td><td>${i.gst}%</td><td class="${i.stock<=i.min?'low':''}">${i.stock}</td><td><button onclick="itemModal('${i.id}')">Edit</button></td></tr>`).join("")}
+
+function renderItems(){
+  let q=($("itemSearch")?.value||"").toLowerCase();
+
+  $("itemsBody").innerHTML=db.items
+    .filter(i=>(i.name+" "+i.modelName+" "+i.barcode).toLowerCase().includes(q))
+    .map(i=>`
+      <tr>
+        <td>${esc(i.name)}</td>
+        <td>${esc(i.modelName||"-")}</td>
+        <td>${esc(i.barcode)}</td>
+        <td>${esc(i.unit)}</td>
+        <td>${M(i.purchase)}</td>
+        <td>${M(i.salePrice)}</td>
+        <td>${M(i.actualMrp??i.mrp)}</td>
+        <td>${i.gst}%</td>
+        <td class="${i.stock<=i.min?'low':''}">${i.stock}</td>
+        <td>
+          <button onclick="itemModal('${i.id}')">Edit</button>
+          <button onclick="deleteItem('${i.id}')">Delete</button>
+        </td>
+      </tr>
+    `).join("");
+}
+
+function deleteItem(id){
+  const item=db.items.find(i=>i.id===id);
+  if(!item)return alert("Item not found");
+
+  const usedInBills=db.bills.some(b=>
+    (b.items||[]).some(x=>x.itemId===id)
+  );
+
+  const usedInPurchases=db.purchases.some(p=>p.itemId===id);
+
+  if(usedInBills||usedInPurchases){
+    return alert("This item has bill or purchase history. It cannot be deleted.");
+  }
+
+  if(Number(item.stock||0)>0){
+    return alert("First make this item's stock zero before deleting.");
+  }
+
+  if(!confirm("Delete item: "+item.name+"?"))return;
+
+  db.items=db.items.filter(i=>i.id!==id);
+  save();
+  refresh();
+
+  alert("Item deleted successfully");
+}
 function populatePurchaseItems(){$("purchaseItem").innerHTML='<option value="">Select Item</option>'+db.items.map(i=>`<option value="${i.id}">${esc(i.name)}${i.modelName?" - "+esc(i.modelName):""}</option>`).join("")}
 function savePurchase(){
 
