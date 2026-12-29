@@ -934,6 +934,71 @@ function renderPurchases(){
     }).join("")||'<tr><td colspan="12" class="empty">No purchase records</td></tr>';
 
 }
+function editPurchasePayment(purchaseId,paymentId){
+
+  const p=db.purchases.find(x=>x.id===purchaseId);
+  if(!p)return alert("Purchase not found");
+
+  const payment=(p.payments||[]).find(x=>x.id===paymentId);
+  if(!payment)return alert("Payment not found");
+
+  const oldAmount=Number(payment.amount||0);
+  const newAmount=Number(prompt("Edit payment amount:",oldAmount));
+
+  if(!Number.isFinite(newAmount)||newAmount<=0){
+    return alert("Enter valid payment amount");
+  }
+
+  const total=Number(p.total??(p.qty*p.purchase));
+  const paid=Number(p.paid||0);
+  const dueBefore=total-paid;
+
+  if(newAmount-oldAmount>dueBefore){
+    return alert("Payment cannot exceed purchase total");
+  }
+
+  const mode=prompt("Payment Mode:",payment.mode||"Cash");
+  if(!mode)return;
+
+  const transaction=prompt("Transaction ID:",payment.transaction||"");
+  if(transaction===null)return;
+
+  payment.amount=newAmount;
+  payment.mode=mode.trim();
+  payment.transaction=transaction.trim();
+
+  p.paid=paid-oldAmount+newAmount;
+  p.due=total-p.paid;
+
+  save();
+  refresh();
+
+  alert("Supplier payment updated successfully");
+}
+
+
+function deletePurchasePayment(purchaseId,paymentId){
+
+  const p=db.purchases.find(x=>x.id===purchaseId);
+  if(!p)return alert("Purchase not found");
+
+  const payment=(p.payments||[]).find(x=>x.id===paymentId);
+  if(!payment)return alert("Payment not found");
+
+  if(!confirm("Delete this supplier payment receipt?"))return;
+
+  p.paid=Math.max(0,Number(p.paid||0)-Number(payment.amount||0));
+
+  p.payments=p.payments.filter(x=>x.id!==paymentId);
+
+  const total=Number(p.total??(p.qty*p.purchase));
+  p.due=total-p.paid;
+
+  save();
+  refresh();
+
+  alert("Supplier payment deleted successfully");
+}
 function addPurchasePayment(id){
 
   const p=db.purchases.find(x=>x.id===id);
@@ -985,7 +1050,41 @@ function addPurchasePayment(id){
   printPurchasePaymentSlip(p,payment);
 
 }
+function renderPurchasePayments(){
 
+  const rows=[];
+
+  (db.purchases||[]).forEach(p=>{
+    const item=db.items.find(x=>x.id===p.itemId);
+
+    (p.payments||[]).forEach(payment=>{
+      rows.push({p,payment,item});
+    });
+  });
+
+  $("purchasePaymentsBody").innerHTML=rows
+    .reverse()
+    .map(({p,payment,item})=>`
+      <tr>
+        <td>${new Date(payment.date).toLocaleDateString()}</td>
+        <td>${esc(p.supplier||"-")}</td>
+        <td>${esc(p.billNo||"-")}</td>
+        <td>${esc(item?.name||"Item")}</td>
+        <td>${M(payment.amount)}</td>
+        <td>${esc(payment.mode||"-")}</td>
+        <td>${esc(payment.transaction||"-")}</td>
+        <td>
+          <button onclick="editPurchasePayment('${p.id}','${payment.id}')">Edit</button>
+          <button class="danger-btn" onclick="deletePurchasePayment('${p.id}','${payment.id}')">Delete</button>
+          <button onclick="printPurchasePaymentSlip(
+            db.purchases.find(x=>x.id==='${p.id}'),
+            db.purchases.find(x=>x.id==='${p.id}').payments.find(x=>x.id==='${payment.id}')
+          )">Print</button>
+        </td>
+      </tr>
+    `).join("")||
+    '<tr><td colspan="8" class="empty">No payment records</td></tr>';
+}
 function printPurchasePaymentSlip(p,payment){
 
   if(!p||!payment)return alert("Payment record not found");
