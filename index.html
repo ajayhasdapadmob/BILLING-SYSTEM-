@@ -330,8 +330,33 @@
 </main></div><div id="modal" class="modal hidden"><div class="modal-card"><button onclick="closeModal()" class="modal-close">×</button><div id="modalContent"></div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBYrJXAQxRAlPH-pOLx5F1lIuY7wapDrTA",
+  authDomain: "billing-system-fa7fb.firebaseapp.com",
+  projectId: "billing-system-fa7fb",
+  storageBucket: "billing-system-fa7fb.firebasestorage.app",
+  messagingSenderId: "222100202706",
+  appId: "1:222100202706:web:4ac519c255adc26ca0390b",
+  measurementId: "G-RP061RT4DQ"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const firebaseAuth = firebase.auth();
+const firebaseDB = firebase.firestore();
+
+console.log("Firebase initialized successfully");
+</script>
 <script src="script.js"></script>
-  <script src="https://accounts.google.com/gsi/client"></script>
+
+<script src="https://accounts.google.com/gsi/client"></script>
+
 <script>
 if("serviceWorker"in navigator)navigator.serviceWorker.register("service-worker.js").catch(console.error)
 </script>
