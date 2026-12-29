@@ -103,44 +103,80 @@ function renderBill(){
 }
 
 function qty(n,v){let q=Number(v),i=db.items.find(x=>x.id===bill[n].itemId);if(q>0&&q<=i.stock)bill[n].qty=q;renderBill();calculate()}function disc(n,v){bill[n].discount=Math.min(100,Math.max(0,Number(v)||0));renderBill();calculate()}
+
 function totals(){
-  let sub=0,itemDiscount=0,tax=0,gst=0;
-
-  bill.forEach(x=>{
-    let g=x.qty*x.rate;
-    let d=Math.min(g,g*(x.discount||0)/100);
-    let t=g-d;
-    sub+=g;
-    itemDiscount+=d;
-    tax+=t;
-    gst+=t*x.gst/100;
-  });
-
-  let odPct=Math.min(100,Math.max(0,Number($("overallDiscount").value||0)));
-  let od=Math.min(tax,tax*odPct/100);
-  let ta=Math.max(0,tax-od);
-  let ratio=tax?ta/tax:1;
-  let gg=gst*ratio;
-
-  let state=$("billCustomerState")?.value||"Karnataka";
+  let sub=0,itemDiscount=0,tax=0;
   let cgst=0,sgst=0,igst=0;
 
-  if(state==="Karnataka"){
-    cgst=gg/2;
-    sgst=gg/2;
-  }else{
-    igst=gg;
-  }
+  const state=$("billCustomerState")?.value||"Karnataka";
 
-  let raw=ta+gg;
+  const settingCGST=Number(db.settings.cgst||0);
+  const settingSGST=Number(db.settings.sgst||0);
+  const settingIGST=Number(db.settings.igst||0);
+
+  bill.forEach(x=>{
+    let gross=Number(x.qty||0)*Number(x.rate||0);
+    let discount=Math.min(
+      gross,
+      gross*Number(x.discount||0)/100
+    );
+
+    let taxable=gross-discount;
+
+    sub+=gross;
+    itemDiscount+=discount;
+    tax+=taxable;
+
+    let itemGST=Number(x.gst||0);
+
+    if(state==="Karnataka"){
+      if(settingCGST>0 || settingSGST>0){
+        cgst+=taxable*settingCGST/100;
+        sgst+=taxable*settingSGST/100;
+      }else{
+        cgst+=taxable*itemGST/200;
+        sgst+=taxable*itemGST/200;
+      }
+    }else{
+      let rate=settingIGST>0?settingIGST:itemGST;
+      igst+=taxable*rate/100;
+    }
+  });
+
+  let odPct=Math.min(
+    100,
+    Math.max(0,Number($("overallDiscount").value||0))
+  );
+
+  let od=Math.min(tax,tax*odPct/100);
+  let ratio=tax?(tax-od)/tax:1;
+
+  cgst*=ratio;
+  sgst*=ratio;
+  igst*=ratio;
+
+  let ta=Math.max(0,tax-od);
+  let gst=cgst+sgst+igst;
+
+  let raw=ta+gst;
   let grand=Math.round(raw);
 
   return {
-    sub,itemDiscount,od,odPct,tax:ta,gst:gg,
-    cgst,sgst,igst,
-    raw,grand,round:grand-raw
+    sub,
+    itemDiscount,
+    od,
+    odPct,
+    tax:ta,
+    gst,
+    cgst,
+    sgst,
+    igst,
+    raw,
+    grand,
+    round:grand-raw
   };
-}function calculate(){
+}
+function calculate(){
   let t=totals();
 
   $("subtotal").textContent=M(t.sub);
@@ -164,85 +200,225 @@ function totals(){
   }
 }function status(total){if(pay==="Credit")return"DUE";if(pay==="Multiple")return"PAID";let r=Number($("received").value||0);return r>=total?"PAID":r?"PARTIAL":"UNPAID"}function setPay(p,b){pay=p;payData={};document.querySelectorAll(".pay-btn").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");$("upiBox").classList.toggle("hidden",p!=="UPI");$("multiBox").classList.toggle("hidden",p!=="Multiple");if(p==="Cash")$("received").value=0;if(p==="UPI")$("received").value=totals().grand;if(p==="Card")$("received").value=totals().grand;if(p==="Credit")$("received").value=0;calculate()}
 function confirmUPI(){let r=$("upiRef").value.trim();if(!r)return alert("Enter UPI reference");payData={ref:r};$("received").value=totals().grand;calculate()}function applyMultiple(){let x={Cash:+$("mCash").value||0,UPI:+$("mUpi").value||0,Card:+$("mCard").value||0,Credit:+$("mCredit").value||0},s=Object.values(x).reduce((a,b)=>a+b,0);if(Math.abs(s-totals().grand)>.01)return alert("Multiple payment must equal grand total");payData={...x,ref:$("multiRef").value};$("received").value=s;calculate()}
-function saveBill(){if(!bill.length)return alert("Add items");let t=totals();if(pay==="UPI"&&!payData.ref)return alert("Confirm UPI first");if(pay==="Multiple"&&!Object.keys(payData).length)return alert("Apply multiple payment");let name=$("billCustomerName").value.trim()||"Walk-in Customer",mobile=$("billCustomerMobile").value.trim(),c=db.customers.find(x=>mobile&&x.mobile===mobile);let poNumber=$("billPONumber").value.trim();let customerState=$("billCustomerState").value||"Karnataka";if(mobile&&!c){c={id:uid("C"),name,mobile,totalPurchase:0,due:0};db.customers.push(c)}let received=+($("received").value||0),due=Math.max(0,t.grand-received);if(c){c.totalPurchase+=t.grand;c.due+=due}bill.forEach(x=>{let i=db.items.find(a=>a.id===x.itemId);i.stock-=x.qty});let b={id:uid("B"),invoice:$("billNo").textContent,date:new Date().toISOString(),customerId:c?.id||"",customerName:name,mobile,customerState,poNumber,items:structuredClone(bill),...t,payment:pay,paymentData:payData,received,due,authorization:db.settings.authorization||"",digitalSignature:db.settings.digitalSignature||"",operator:op?.id||""};db.bills.push(b);save();alert("Bill saved: "+b.invoice);printBill(b);newBill();refresh()}
-function billMarkup(b){
-    const width=db.settings.printer||"58";
-    const signUrl=new URL("./images/ajay-sign.png",location.href).href;
-    const rows=b.items.map(x=>{
-        const i=db.items.find(a=>a.id===x.itemId);
-        const gross=x.qty*x.rate;
-        const discPct=Number(x.discount||0);
-        const discAmt=Math.min(gross,gross*discPct/100);
-        const taxable=gross-discAmt;
-        const gstAmt=taxable*x.gst/100;
-        const total=taxable+gstAmt;
-        return `<tr>
-            <td class="item-name"><b>${esc(i?.name||"Item")}</b><small>${esc(i?.modelName||"")}</small><small>${esc(i?.barcode||"")}</small><small>Del: ${esc(x.deliveryDate||"-")} | Guarantee: ${esc(x.guarantee||"-")}</small></td>
-            <td class="center">${x.qty}</td>
-            <td class="right rate">${M(x.rate)}</td>
-            <td class="center delivery">${esc(x.deliveryDate||"-")}</td>
-            <td class="center guarantee">${esc(x.guarantee||"-")}</td>
-            <td class="right disc">${discPct}%<small>${M(discAmt)}</small></td>
-            <td class="right gst">${x.gst}%<small>${M(gstAmt)}</small></td>
-            <td class="right">${M(total)}</td>
-        </tr>`;
-    }).join("");
-    const discountTotal=Number(b.itemDiscount||0)+Number(b.od||0);
-    const received=Number(b.received||0);
-    const due=Number(b.due||0);
-    const change=Math.max(0,received-Number(b.grand||0));
-    return `<div class="print-sheet print-${width}">
-        <header class="print-header">
-            <img class="print-logo" src="./images/icon-192.png" onerror="this.style.display='none'">
-            <div class="shop-block">
-                <h1>${esc(db.settings.shop||"AROMATIC POS")}</h1>
-                ${db.settings.address?`<div>${esc(db.settings.address)}</div>`:""}
-                ${db.settings.phone?`<div>Mobile: ${esc(db.settings.phone)}</div>`:""}
-                ${db.settings.gstin?`<div>GSTIN: ${esc(db.settings.gstin)}</div>`:""}
-            </div>
-            <div class="invoice-badge"><b>TAX INVOICE</b><span>${esc(b.invoice)}</span></div>
-        </header>
-        <div class="print-meta">
-            <div><b>Bill No.</b><span>${esc(b.invoice)}</span></div>
-            <div><b>Date & Time</b><span>${new Date(b.date).toLocaleString()}</span></div>
-            <div><b>Customer</b><span>${esc(b.customerName||"Walk-in Customer")}</span></div>
-            <div><b>Mobile</b><span>${esc(b.mobile||"-")}</span></div>
-            <div><b>PO Number</b><span>${esc(b.poNumber||"-")}</span></div>
-        </div>
-        <table class="print-items">
-            <thead><tr><th>Item</th><th>Qty</th><th class="rate">Rate</th><th class="delivery">Delivery</th><th class="guarantee">Guarantee</th><th class="disc">Disc</th><th class="gst">GST</th><th>Amount</th></tr></thead>
-            <tbody>${rows}</tbody>
-        </table>
-        <div class="print-summary">
-            <div class="summary-left">
-                <div><b>Payment:</b> ${esc(b.payment||"Cash")}</div>
-                ${b.paymentData?.ref?`<div><b>Reference:</b> ${esc(b.paymentData.ref)}</div>`:""}
-                <div><b>Status:</b> ${due>0?"DUE":received>=Number(b.grand||0)?"PAID":"PARTIAL"}</div>
-            </div>
-            <div class="totals-box">
-                <div><span>Subtotal</span><b>${M(b.sub)}</b></div>
-                <div><span>Discount</span><b>-${M(discountTotal)}</b></div>
-                <div><span>Taxable</span><b>${M(b.tax)}</b></div>
-                ${Number(b.cgst||0)>0?`<div><span>CGST</span><b>${M(b.cgst)}</b></div>`:""}
-${Number(b.sgst||0)>0?`<div><span>SGST</span><b>${M(b.sgst)}</b></div>`:""}
-${Number(b.igst||0)>0?`<div><span>IGST</span><b>${M(b.igst)}</b></div>`:""}
-                <div><span>Round-off</span><b>${M(b.round)}</b></div>
-                <div class="grand"><span>Grand Total</span><b>${M(b.grand)}</b></div>
-                <div><span>Received</span><b>${M(received)}</b></div>
-                ${change>0?`<div><span>Change Return</span><b>${M(change)}</b></div>`:""}
-                ${due>0?`<div class="due"><span>Balance / Due</span><b>${M(due)}</b></div>`:""}
-            </div>
-        </div>
-        <div class="authorization-block">
-            <div class="authorization-title">Authorization Signature</div>
-            <img class="authorization-signature" src="${signUrl}" alt="Authorization Signature">
-        </div>
-        <footer class="print-footer">
-            <b>Thank you for your business!</b>
-            <span>Computer generated invoice</span>
-        </footer>
-    </div>`;
+
+function saveBill(){
+  if(!bill.length)return alert("Add items");
+
+  let t=totals();
+
+  if(pay==="UPI"&&!payData.ref)
+    return alert("Confirm UPI first");
+
+  if(pay==="Multiple"&&!Object.keys(payData).length)
+    return alert("Apply multiple payment");
+
+  let name=$("billCustomerName").value.trim()||"Walk-in Customer";
+  let mobile=$("billCustomerMobile").value.trim();
+  let c=db.customers.find(x=>mobile&&x.mobile===mobile);
+  let poNumber=$("billPONumber").value.trim();
+  let customerState=$("billCustomerState").value||"Karnataka";
+
+  if(mobile&&!c){
+    c={
+      id:uid("C"),
+      name,
+      mobile,
+      totalPurchase:0,
+      due:0
+    };
+    db.customers.push(c);
+  }
+
+  let received=Math.max(0,+($("received").value||0));
+  let due=Math.max(0,t.grand-received);
+
+  if(received>t.grand){
+    return alert("Received amount cannot exceed Grand Total");
+  }
+
+  if(c){
+    c.totalPurchase=(Number(c.totalPurchase)||0)+t.grand;
+    c.due=(Number(c.due)||0)+due;
+  }
+
+  bill.forEach(x=>{
+    let i=db.items.find(a=>a.id===x.itemId);
+    if(i)i.stock-=Number(x.qty||0);
+  });
+
+  let b={
+    id:uid("B"),
+    invoice:$("billNo").textContent,
+    date:new Date().toISOString(),
+    customerId:c?.id||"",
+    customerName:name,
+    mobile,
+    customerState,
+    gstRates:{
+  cgst:Number(db.settings.cgst||0),
+  sgst:Number(db.settings.sgst||0),
+  igst:Number(db.settings.igst||0)
+},
+    poNumber,
+    items:structuredClone(bill),
+    ...t,
+    payment:pay,
+    paymentData:payData,
+    received,
+    due,
+    authorization:db.settings.authorization||"",
+    digitalSignature:db.settings.digitalSignature||"",
+    operator:op?.id||""
+  };
+
+  db.bills.push(b);
+  save();
+
+  alert("Bill saved: "+b.invoice);
+  printBill(b);
+  newBill();
+  refresh();
 }
+
+function billMarkup(b){
+  const width=db.settings.printer||"58";
+  const signUrl=new URL("./images/ajay-sign.png",location.href).href;
+
+  const state=b.customerState||"Karnataka";
+
+  const settingCGST=Number(b.gstRates?.cgst ?? db.settings.cgst ?? 0);
+const settingSGST=Number(b.gstRates?.sgst ?? db.settings.sgst ?? 0);
+const settingIGST=Number(b.gstRates?.igst ?? db.settings.igst ?? 0);
+  const totalTaxable=(b.items||[]).reduce((sum,x)=>{
+    const gross=Number(x.qty||0)*Number(x.rate||0);
+    const discount=Math.min(gross,gross*Number(x.discount||0)/100);
+    return sum+gross-discount;
+  },0);
+
+  const overallRatio=totalTaxable
+    ?Math.max(0,(totalTaxable-Number(b.od||0))/totalTaxable)
+    :1;
+
+  const rows=(b.items||[]).map(x=>{
+    const i=db.items.find(a=>a.id===x.itemId);
+
+    const gross=Number(x.qty||0)*Number(x.rate||0);
+    const discPct=Number(x.discount||0);
+    const discAmt=Math.min(gross,gross*discPct/100);
+    const taxable=gross-discAmt;
+
+    let rate=Number(x.gst||0);
+    let gstAmt=0;
+
+    if(state==="Karnataka"){
+      if(settingCGST>0||settingSGST>0){
+        rate=settingCGST+settingSGST;
+        gstAmt=taxable*(rate/100)*overallRatio;
+      }else{
+        gstAmt=taxable*rate/100*overallRatio;
+      }
+    }else{
+      rate=settingIGST>0?settingIGST:rate;
+      gstAmt=taxable*rate/100*overallRatio;
+    }
+
+    const total=taxable+gstAmt;
+
+    return `<tr>
+      <td class="item-name">
+        <b>${esc(i?.name||"Item")}</b>
+        <small>${esc(i?.modelName||"")}</small>
+        <small>${esc(i?.barcode||"")}</small>
+        <small>Del: ${esc(x.deliveryDate||"-")} | Guarantee: ${esc(x.guarantee||"-")}</small>
+      </td>
+      <td class="center">${x.qty}</td>
+      <td class="right rate">${M(x.rate)}</td>
+      <td class="center delivery">${esc(x.deliveryDate||"-")}</td>
+      <td class="center guarantee">${esc(x.guarantee||"-")}</td>
+      <td class="right disc">${discPct}%<small>${M(discAmt)}</small></td>
+      <td class="right gst">${rate}%<small>${M(gstAmt)}</small></td>
+      <td class="right">${M(total)}</td>
+    </tr>`;
+  }).join("");
+
+  const discountTotal=Number(b.itemDiscount||0)+Number(b.od||0);
+  const received=Number(b.received||0);
+  const due=Number(b.due||0);
+  const change=Math.max(0,received-Number(b.grand||0));
+
+  return `<div class="print-sheet print-${width}">
+    <header class="print-header">
+      <img class="print-logo" src="./images/icon-192.png" onerror="this.style.display='none'">
+      <div class="shop-block">
+        <h1>${esc(db.settings.shop||"AROMATIC POS")}</h1>
+        ${db.settings.address?`<div>${esc(db.settings.address)}</div>`:""}
+        ${db.settings.phone?`<div>Mobile: ${esc(db.settings.phone)}</div>`:""}
+        ${db.settings.gstin?`<div>GSTIN: ${esc(db.settings.gstin)}</div>`:""}
+      </div>
+      <div class="invoice-badge">
+        <b>TAX INVOICE</b>
+        <span>${esc(b.invoice)}</span>
+      </div>
+    </header>
+
+    <div class="print-meta">
+      <div><b>Bill No.</b><span>${esc(b.invoice)}</span></div>
+      <div><b>Date & Time</b><span>${new Date(b.date).toLocaleString()}</span></div>
+      <div><b>Customer</b><span>${esc(b.customerName||"Walk-in Customer")}</span></div>
+      <div><b>Mobile</b><span>${esc(b.mobile||"-")}</span></div>
+      <div><b>PO Number</b><span>${esc(b.poNumber||"-")}</span></div>
+    </div>
+
+    <table class="print-items">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Qty</th>
+          <th class="rate">Rate</th>
+          <th class="delivery">Delivery</th>
+          <th class="guarantee">Guarantee</th>
+          <th class="disc">Disc</th>
+          <th class="gst">GST</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+
+    <div class="print-summary">
+      <div class="summary-left">
+        <div><b>Payment:</b> ${esc(b.payment||"Cash")}</div>
+        ${b.paymentData?.ref?`<div><b>Reference:</b> ${esc(b.paymentData.ref)}</div>`:""}
+        <div><b>Status:</b> ${due>0?"DUE":received>=Number(b.grand||0)?"PAID":"PARTIAL"}</div>
+      </div>
+
+      <div class="totals-box">
+        <div><span>Subtotal</span><b>${M(b.sub)}</b></div>
+        <div><span>Discount</span><b>-${M(discountTotal)}</b></div>
+        <div><span>Taxable</span><b>${M(b.tax)}</b></div>
+        ${Number(b.cgst||0)>0?`<div><span>CGST</span><b>${M(b.cgst)}</b></div>`:""}
+        ${Number(b.sgst||0)>0?`<div><span>SGST</span><b>${M(b.sgst)}</b></div>`:""}
+        ${Number(b.igst||0)>0?`<div><span>IGST</span><b>${M(b.igst)}</b></div>`:""}
+        <div><span>Round-off</span><b>${M(b.round)}</b></div>
+        <div class="grand"><span>Grand Total</span><b>${M(b.grand)}</b></div>
+        <div><span>Received</span><b>${M(received)}</b></div>
+        ${change>0?`<div><span>Change Return</span><b>${M(change)}</b></div>`:""}
+        ${due>0?`<div class="due"><span>Balance / Due</span><b>${M(due)}</b></div>`:""}
+      </div>
+    </div>
+
+    <div class="authorization-block">
+      <div class="authorization-title">Authorization Signature</div>
+      <img class="authorization-signature" src="${signUrl}" alt="Authorization Signature">
+    </div>
+
+    <footer class="print-footer">
+      <b>Thank you for your business!</b>
+      <span>Computer generated invoice</span>
+    </footer>
+  </div>`;
+}
+
 function printBill(b){
     let w=window.open("","_blank");
     if(!w)return alert("Allow popups");
@@ -1211,42 +1387,81 @@ function exportGSTReport() {
     GST_Rate_Wise: (() => {
       const map = {};
 
-      db.bills.forEach(b => (b.items || []).forEach(x => {
-        const rate = Number(x.gst || 0);
-        const gross = Number(x.qty || 0) * Number(x.rate || 0);
-        const discount = Math.min(
-          gross,
-          gross * Number(x.discount || 0) / 100
+      db.bills.forEach(b => {
+        const state = b.customerState || "Karnataka";
+
+        const settingCGST = Number(
+          b.gstRates?.cgst ?? db.settings.cgst ?? 0
         );
-        const taxable = gross - discount;
+        const settingSGST = Number(
+          b.gstRates?.sgst ?? db.settings.sgst ?? 0
+        );
+        const settingIGST = Number(
+          b.gstRates?.igst ?? db.settings.igst ?? 0
+        );
 
-        if (!map[rate]) {
-          map[rate] = {
-            GST_Rate: rate,
-            TaxableValue: 0,
-            CGST: 0,
-            SGST: 0,
-            IGST: 0
-          };
-        }
+        const totalTaxable = (b.items || []).reduce((sum, x) => {
+          const gross = Number(x.qty || 0) * Number(x.rate || 0);
+          const discount = Math.min(
+            gross,
+            gross * Number(x.discount || 0) / 100
+          );
+          return sum + gross - discount;
+        }, 0);
 
-        map[rate].TaxableValue += taxable;
+        const overallRatio = totalTaxable
+          ? Math.max(0, (totalTaxable - Number(b.od || 0)) / totalTaxable)
+          : 1;
 
-        const gstAmount = taxable * rate / 100;
+        (b.items || []).forEach(x => {
+          const gross = Number(x.qty || 0) * Number(x.rate || 0);
+          const discount = Math.min(
+            gross,
+            gross * Number(x.discount || 0) / 100
+          );
+          const taxable = (gross - discount) * overallRatio;
 
-        if ((b.customerState || "Karnataka") === "Karnataka") {
-          map[rate].CGST += gstAmount / 2;
-          map[rate].SGST += gstAmount / 2;
-        } else {
-          map[rate].IGST += gstAmount;
-        }
-      }));
+          let cgstRate = 0;
+          let sgstRate = 0;
+          let igstRate = 0;
+
+          if (state === "Karnataka") {
+            if (settingCGST > 0 || settingSGST > 0) {
+              cgstRate = settingCGST;
+              sgstRate = settingSGST;
+            } else {
+              cgstRate = Number(x.gst || 0) / 2;
+              sgstRate = Number(x.gst || 0) / 2;
+            }
+          } else {
+            igstRate = settingIGST > 0
+              ? settingIGST
+              : Number(x.gst || 0);
+          }
+
+          const rate = cgstRate + sgstRate + igstRate;
+
+          if (!map[rate]) {
+            map[rate] = {
+              GST_Rate: rate,
+              TaxableValue: 0,
+              CGST: 0,
+              SGST: 0,
+              IGST: 0
+            };
+          }
+
+          map[rate].TaxableValue += taxable;
+          map[rate].CGST += taxable * cgstRate / 100;
+          map[rate].SGST += taxable * sgstRate / 100;
+          map[rate].IGST += taxable * igstRate / 100;
+        });
+      });
 
       return Object.values(map);
     })()
   });
-}
-/* DAILY REPORT PDF */
+}/* DAILY REPORT PDF */
 
 function exportDailyReport() {
   const d = today();
