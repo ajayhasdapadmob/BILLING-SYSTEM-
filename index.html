@@ -59,7 +59,41 @@
 <div id="multiBox" class="upi-box hidden"><div class="form-grid"><input id="mCash" type="number" placeholder="Cash"><input id="mUpi" type="number" placeholder="UPI"><input id="mCard" type="number" placeholder="Card"><input id="mCredit" type="number" placeholder="Credit"></div><input id="multiRef" placeholder="Reference"><button class="primary full" onclick="applyMultiple()">Apply Multiple</button></div>
 <div class="form-grid"><label>Amount Received<input id="received" type="number" value="0" oninput="calculate()"></label><label>Change / Balance<input id="change" readonly></label></div></div>
 <div class="bill-actions"><button class="danger-btn" onclick="newBill()">Clear</button><button class="print-btn" onclick="previewBill()">Print Preview</button><button class="save-btn" onclick="saveBill()">💾 Save Bill</button></div></div></div></section>
+<section id="billsPage" class="page">
+  <div class="page-title">
+    <div>
+      <h2>Bills / Invoice History</h2>
+      <p>All saved invoices</p>
+    </div>
+  </div>
 
+  <div class="panel">
+    <input
+      id="billSearch"
+      placeholder="Search invoice / customer / mobile"
+      oninput="renderBills()"
+    >
+
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Date</th>
+            <th>Customer</th>
+            <th>Mobile</th>
+            <th>Total</th>
+            <th>Received</th>
+            <th>Due</th>
+            <th>Payment</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="billsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
 <section id="itemsPage" class="page"><div class="page-title"><div><h2>Items & Stock</h2><p>Item master, pricing and inventory</p></div><button class="primary" onclick="itemModal()">＋ Add Item</button></div><div class="panel"><input id="itemSearch" placeholder="Search item/barcode" oninput="renderItems()"><div class="table-container"><table><thead><tr><th>Name</th><th>Model</th><th>Barcode</th><th>Unit</th><th>Purchase</th><th>Sale</th><th>Actual MRP</th><th>GST</th><th>Stock</th><th></th></tr></thead><tbody id="itemsBody"></tbody></table></div></div></section>
 
 <section id="purchasePage" class="page"><div class="page-title"><div><h2>Purchase / Stock In</h2><p>Receive stock</p></div></div><div class="panel"><h3>Stock In</h3><div class="form-grid"><label>
