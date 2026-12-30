@@ -1,4 +1,4 @@
-const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1","aromatic_pos_complete_v1_backup","aromatic_pos_complete_v2_backup"];let db={items:[],bills:[],customers:[],purchases:[],duePayments:[],operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}],settings:{shop:"AROMATIC POS",address:"",phone:"",gstin:"",upi:"9353689775@upi",prefix:"INV",currency:"₹",gst:5,printer:"58",authorization:"",digitalSignature:""}};let bill=[],pay="Cash",payData={};
+const K="aromatic_pos_complete_v2";const LEGACY_KEYS=["aromatic_pos_complete_v1","aromatic_pos_complete_v1_backup","aromatic_pos_complete_v2_backup"];let db={items:[],bills:[],customers:[],purchases:[],duePayments:[]salesReturns:[],,operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}],settings:{shop:"AROMATIC POS",address:"",phone:"",gstin:"",upi:"9353689775@upi",prefix:"INV",currency:"₹",gst:5,printer:"58",authorization:"",digitalSignature:""}};let bill=[],pay="Cash",payData={};
 let editingBillId=null;let editingPurchaseId=null;let editingQuotationId=null;let quotationItems=[];
 let op=null;const $=x=>document.getElementById(x),M=n=>`${db.settings.currency}${Number(n||0).toFixed(2)}`,today=()=>new Date().toISOString().slice(0,10);const CLOUD_API="https://intello-electric-backend.onrender.com";
 let cloudToken="",cloudVersion=0,cloudReady=false,cloudSaving=false,cloudDirty=false,cloudTimer=null,cloudPoll=null;
@@ -16,7 +16,7 @@ let cloudApplying=false;
 async function syncCloud(){if(!cloudReady||!cloudToken||cloudSaving||!cloudDirty)return;cloudSaving=true;cloudDirty=false;try{let result=await cloudRequest("/api/pos/data",{method:"PUT",body:JSON.stringify({data:db,version:cloudVersion})});cloudVersion=result.version;setCloudStatus("Cloud sync OK")}catch(e){if(String(e.message).includes("409")||e.status===409){try{let latest=await cloudRequest("/api/pos/data");cloudVersion=latest.version;cloudApplying=true;db=mergeCloudDB(latest.data,db);cloudApplying=false;localStorage.setItem(K,JSON.stringify(db));localStorage.setItem(K+"_backup",JSON.stringify(db));cloudDirty=true;setTimeout(syncCloud,250)}catch(err){cloudDirty=true;setCloudStatus("Sync conflict: "+err.message)}}else{cloudDirty=true;setCloudStatus("Sync pending: "+e.message)}}finally{cloudSaving=false}}
 function setCloudStatus(message){const el=$("loginMessage");if(el&&message)el.textContent=message;console.log("INTELLO cloud:",message)}
 async function pullCloud(){if(!cloudReady||cloudDirty||cloudSaving)return;try{const latest=await cloudRequest("/api/pos/data");if(latest.version!==cloudVersion){cloudApplying=true;const localOperators=db.operators;db=normalizeDB(latest.data)||db;db.operators=(db.operators||[]).map(v=>({...v,pin:localOperators.find(o=>String(o.id)===String(v.id))?.pin||v.pin||""}));cloudVersion=latest.version;localStorage.setItem(K,JSON.stringify(db));localStorage.setItem(K+"_backup",JSON.stringify(db));refresh();setCloudStatus("Cloud data updated")}}catch(e){console.warn("Cloud refresh failed:",e.message)}finally{cloudApplying=false}}
-function startCloudPolling(){clearInterval(cloudPoll);cloudPoll=setInterval(pullCloud,15000)}function normalizeDB(x){if(!x||typeof x!=="object")return null;let d={...db,...x,settings:{...db.settings,...(x.settings||{})}};d.items=(d.items||[]).map(i=>({...i,modelName:i.modelName||"",actualMrp:i.actualMrp??i.mrp??0,deliveryDate:i.deliveryDate||"",guarantee:i.guarantee||"",openingStock:Number(i.openingStock??i.stock??0)}));d.bills=d.bills||[];d.customers=d.customers||[];d.purchases=d.purchases||[];d.duePayments=d.duePayments||[];d.quotations=Array.isArray(d.quotations)?d.quotations:[];d.operators=d.operators?.length?d.operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}];return d}function load(){
+function startCloudPolling(){clearInterval(cloudPoll);cloudPoll=setInterval(pullCloud,15000)}function normalizeDB(x){if(!x||typeof x!=="object")return null;let d={...db,...x,settings:{...db.settings,...(x.settings||{})}};d.items=(d.items||[]).map(i=>({...i,modelName:i.modelName||"",actualMrp:i.actualMrp??i.mrp??0,deliveryDate:i.deliveryDate||"",guarantee:i.guarantee||"",openingStock:Number(i.openingStock??i.stock??0)}));d.bills=d.bills||[];d.customers=d.customers||[];d.purchases=d.purchases||[];d.duePayments=d.duePayments||[];d.salesReturns=Array.isArray(d.salesReturns)?d.salesReturns:[];d.quotations=Array.isArray(d.quotations)?d.quotations:[];d.operators=d.operators?.length?d.operators:[{id:"OP001",name:"Admin",pin:"1234",role:"Admin"}];return d}function load(){
   try{
     const candidates=[];
     for(let n=0;n<localStorage.length;n++){
@@ -666,7 +666,12 @@ if(pay==="Cheque"){
   if(editingBillId){
     const old=db.bills.find(x=>x.id===editingBillId);
     if(!old)return alert("Original bill not found");
+       const hasSalesReturn=(db.salesReturns||[])
+      .some(r=>r.billId===old.id);
 
+    if(hasSalesReturn){
+      return alert("This bill cannot be edited because Sales Return records exist.");
+    }
     if((db.duePayments||[]).some(p=>p.customerId===old.customerId)){
       return alert("This bill cannot be edited because customer due payments are recorded separately.");
     }
@@ -1881,7 +1886,26 @@ function renderCustomers(){
       </tr>
     `).join("");
 }
+function renderSalesReturnInvoices(){
+  const select=$("returnInvoiceSelect");
+  if(!select)return;
 
+  const current=select.value;
+
+  select.innerHTML='<option value="">Select Original Invoice</option>';
+
+  (db.bills||[]).slice().reverse().forEach(b=>{
+    const option=document.createElement("option");
+    option.value=b.id;
+    option.textContent=
+      `${b.invoice} - ${b.customerName||"Walk-in Customer"} - ${M(b.grand)}`;
+    select.appendChild(option);
+  });
+
+  if(current&&db.bills.some(b=>b.id===current)){
+    select.value=current;
+  }
+}
 function renderBills(){
   const body=$("billsBody");
   if(!body)return;
