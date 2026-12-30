@@ -867,8 +867,9 @@ if(isKarnataka){
     :rate;
 
   cgstRate=settingCGST>0?settingCGST:totalRate/2;
-  sgstRate=settingSGST>0?settingSGST:totalRate/2;
-
+  sgstRate=settingSGST>0
+  ?settingSGST
+  :(settingCGST>0?settingCGST:totalRate/2);
   cgstAmt=taxable*cgstRate/100*overallRatio;
   sgstAmt=taxable*sgstRate/100*overallRatio;
 
