@@ -960,7 +960,7 @@ const printSGST=Number(b.sgst||0)>0
 
 const printIGST=Number(b.igst||0)>0
   ?Number(b.igst)
-  :(state!=="Karnataka"?calculatedTax:0);
+  :(isKarnataka?0:calculatedTax);
   return `<div class="print-sheet print-${width}">
     <header class="print-header">
      <img class="print-logo" src="./images/intello-electric-logo.png" onerror="this.style.display='none'">
