@@ -1906,6 +1906,256 @@ function renderSalesReturnInvoices(){
     select.value=current;
   }
 }
+function renderSelectedSalesReturn(){
+  const billId=$("returnInvoiceSelect")?.value;
+  const details=$("returnBillDetails");
+  const body=$("returnItemsBody");
+  const total=$("returnGrandTotal");
+
+  if(!details||!body||!total)return;
+
+  const b=db.bills.find(x=>x.id===billId);
+
+  if(!b){
+    details.innerHTML="";
+    body.innerHTML="";
+    total.textContent="₹0.00";
+    return;
+  }
+
+  const previous=(db.salesReturns||[])
+    .filter(r=>r.billId===b.id);
+
+  details.innerHTML=`
+    <p><b>Invoice:</b> ${esc(b.invoice)}</p>
+    <p><b>Customer:</b> ${esc(b.customerName||"Walk-in Customer")}</p>
+    <p><b>Mobile:</b> ${esc(b.mobile||"-")}</p>
+    <p><b>Date:</b> ${new Date(b.date).toLocaleDateString("en-IN")}</p>
+  `;
+
+  const totalTaxable=(b.items||[]).reduce((sum,x)=>{
+    const gross=Number(x.qty||0)*Number(x.rate||0);
+    const discount=Math.min(gross,gross*Number(x.discount||0)/100);
+    return sum+gross-discount;
+  },0);
+
+  const overallRatio=totalTaxable
+    ?Math.max(0,(totalTaxable-Number(b.od||0))/totalTaxable)
+    :1;
+
+  body.innerHTML=(b.items||[]).map((x,index)=>{
+    const item=db.items.find(i=>i.id===x.itemId);
+
+    const returned=previous.reduce((sum,r)=>{
+      return sum+(r.items||[])
+        .filter(y=>y.itemId===x.itemId)
+        .reduce((n,y)=>n+Number(y.qty||0),0);
+    },0);
+
+    const remaining=Math.max(0,Number(x.qty||0)-returned);
+
+    const gross=Number(x.qty||0)*Number(x.rate||0);
+    const discount=Math.min(gross,gross*Number(x.discount||0)/100);
+    const taxable=gross-discount;
+
+    const state=String(b.customerState||"Karnataka")
+      .trim().toLowerCase();
+
+    const rates=b.gstRates||{};
+    const itemGST=Number(x.gst||0);
+
+    let gstRate=0;
+
+    if(state==="karnataka"){
+      gstRate=(Number(rates.cgst||0)+Number(rates.sgst||0))||itemGST;
+    }else{
+      gstRate=Number(rates.igst||0)||itemGST;
+    }
+
+    const itemTotal=taxable*overallRatio*(1+gstRate/100);
+    const unitAmount=Number(x.qty)>0
+      ?itemTotal/Number(x.qty)
+      :0;
+
+    return `
+      <tr>
+        <td>${esc(item?.name||"Item")}</td>
+        <td>${Number(x.qty||0)}</td>
+        <td>${returned}</td>
+        <td>
+          <input
+            type="number"
+            class="return-qty"
+            data-index="${index}"
+            data-remaining="${remaining}"
+            data-unit-amount="${unitAmount}"
+            min="0"
+            max="${remaining}"
+            step="1"
+            value="0"
+            oninput="calculateSalesReturnTotal()"
+            style="width:65px"
+          >
+        </td>
+        <td class="return-line-amount">₹0.00</td>
+      </tr>
+    `;
+  }).join("");
+
+  calculateSalesReturnTotal();
+}
+
+function calculateSalesReturnTotal(){
+  let total=0;
+
+  document.querySelectorAll(".return-qty").forEach(input=>{
+    const qty=Number(input.value||0);
+    const remaining=Number(input.dataset.remaining||0);
+    const unit=Number(input.dataset.unitAmount||0);
+
+    if(qty<0||qty>remaining||!Number.isInteger(qty)){
+      input.style.borderColor="red";
+    }else{
+      input.style.borderColor="";
+    }
+
+    const amount=qty>=0&&qty<=remaining&&Number.isInteger(qty)
+      ?qty*unit
+      :0;
+
+    total+=amount;
+
+    const cell=input.closest("tr")?.querySelector(".return-line-amount");
+    if(cell)cell.textContent="₹"+amount.toFixed(2);
+  });
+
+  $("returnGrandTotal").textContent="₹"+total.toFixed(2);
+}                                                                                                                                                                                                                                                                                                                 
+ function renderSelectedSalesReturn(){
+  const billId=$("returnInvoiceSelect")?.value;
+  const details=$("returnBillDetails");
+  const body=$("returnItemsBody");
+  const total=$("returnGrandTotal");
+
+  if(!details||!body||!total)return;
+
+  const b=db.bills.find(x=>x.id===billId);
+
+  if(!b){
+    details.innerHTML="";
+    body.innerHTML="";
+    total.textContent="₹0.00";
+    return;
+  }
+
+  const previous=(db.salesReturns||[])
+    .filter(r=>r.billId===b.id);
+
+  details.innerHTML=`
+    <p><b>Invoice:</b> ${esc(b.invoice)}</p>
+    <p><b>Customer:</b> ${esc(b.customerName||"Walk-in Customer")}</p>
+    <p><b>Mobile:</b> ${esc(b.mobile||"-")}</p>
+    <p><b>Date:</b> ${new Date(b.date).toLocaleDateString("en-IN")}</p>
+  `;
+
+  const totalTaxable=(b.items||[]).reduce((sum,x)=>{
+    const gross=Number(x.qty||0)*Number(x.rate||0);
+    const discount=Math.min(gross,gross*Number(x.discount||0)/100);
+    return sum+gross-discount;
+  },0);
+
+  const overallRatio=totalTaxable
+    ?Math.max(0,(totalTaxable-Number(b.od||0))/totalTaxable)
+    :1;
+
+  body.innerHTML=(b.items||[]).map((x,index)=>{
+    const item=db.items.find(i=>i.id===x.itemId);
+
+    const returned=previous.reduce((sum,r)=>{
+      return sum+(r.items||[])
+        .filter(y=>y.itemId===x.itemId)
+        .reduce((n,y)=>n+Number(y.qty||0),0);
+    },0);
+
+    const remaining=Math.max(0,Number(x.qty||0)-returned);
+
+    const gross=Number(x.qty||0)*Number(x.rate||0);
+    const discount=Math.min(gross,gross*Number(x.discount||0)/100);
+    const taxable=gross-discount;
+
+    const state=String(b.customerState||"Karnataka")
+      .trim().toLowerCase();
+
+    const rates=b.gstRates||{};
+    const itemGST=Number(x.gst||0);
+
+    let gstRate=0;
+
+    if(state==="karnataka"){
+      gstRate=(Number(rates.cgst||0)+Number(rates.sgst||0))||itemGST;
+    }else{
+      gstRate=Number(rates.igst||0)||itemGST;
+    }
+
+    const itemTotal=taxable*overallRatio*(1+gstRate/100);
+    const unitAmount=Number(x.qty)>0
+      ?itemTotal/Number(x.qty)
+      :0;
+
+    return `
+      <tr>
+        <td>${esc(item?.name||"Item")}</td>
+        <td>${Number(x.qty||0)}</td>
+        <td>${returned}</td>
+        <td>
+          <input
+            type="number"
+            class="return-qty"
+            data-index="${index}"
+            data-remaining="${remaining}"
+            data-unit-amount="${unitAmount}"
+            min="0"
+            max="${remaining}"
+            step="1"
+            value="0"
+            oninput="calculateSalesReturnTotal()"
+            style="width:65px"
+          >
+        </td>
+        <td class="return-line-amount">₹0.00</td>
+      </tr>
+    `;
+  }).join("");
+
+  calculateSalesReturnTotal();
+}
+
+function calculateSalesReturnTotal(){
+  let total=0;
+
+  document.querySelectorAll(".return-qty").forEach(input=>{
+    const qty=Number(input.value||0);
+    const remaining=Number(input.dataset.remaining||0);
+    const unit=Number(input.dataset.unitAmount||0);
+
+    if(qty<0||qty>remaining||!Number.isInteger(qty)){
+      input.style.borderColor="red";
+    }else{
+      input.style.borderColor="";
+    }
+
+    const amount=qty>=0&&qty<=remaining&&Number.isInteger(qty)
+      ?qty*unit
+      :0;
+
+    total+=amount;
+
+    const cell=input.closest("tr")?.querySelector(".return-line-amount");
+    if(cell)cell.textContent="₹"+amount.toFixed(2);
+  });
+
+  $("returnGrandTotal").textContent="₹"+total.toFixed(2);
+}                                                                                                                                                                                                                                                                                                                
 function renderBills(){
   const body=$("billsBody");
   if(!body)return;
