@@ -1321,3 +1321,16 @@ th {
   box-sizing: border-box;
   min-width: 0;
 }
+.print-sheet .print-items td.cgst,
+.print-sheet .print-items td.sgst {
+  font-size: 13px !important;
+  font-weight: 600;
+}
+
+.print-sheet .print-items td.cgst small,
+.print-sheet .print-items td.sgst small {
+  display: block;
+  font-size: 13px !important;
+  font-weight: 700;
+  margin-top: 3px;
+}
