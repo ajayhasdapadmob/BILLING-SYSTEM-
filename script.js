@@ -906,10 +906,10 @@ const amountInWords = (num) => {
       <td class="center delivery">${esc(x.deliveryDate||"-")}</td>
       <td class="center guarantee">${esc(x.guarantee||"-")}</td>
       <td class="right disc">${discPct}%<small>${M(discAmt)}</small></td>
-      <td class="right gst">
+     <td class="right gst">
   ${state==="Karnataka"
     ?`CGST ${cgstRate}%<small>${M(cgstAmt)}</small>
-       SGST ${sgstRate}%<small>${M(sgstAmt)}</small>`
+      SGST ${sgstRate}%<small>${M(sgstAmt)}</small>`
     :`IGST ${igstRate}%<small>${M(igstAmt)}</small>`
   }
 </td>
