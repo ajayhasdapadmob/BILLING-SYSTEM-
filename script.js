@@ -974,10 +974,9 @@ const printIGST=Number(b.igst||0)>0
         ${db.settings.phone?`<div>Mobile: ${esc(db.settings.phone)}</div>`:""}
         ${db.settings.gstin?`<div>GSTIN: ${esc(db.settings.gstin)}</div>`:""}
       </div>
-      <div class="invoice-badge">
-        <b>TAX INVOICE</b>
-        <span>${esc(b.invoice)}</span>
-      </div>
+     <div class="invoice-badge">
+      <b>TAX INVOICE</b>
+    </div>
     </header>
 
     <div class="print-meta">
