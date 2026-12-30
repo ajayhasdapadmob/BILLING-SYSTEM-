@@ -48,6 +48,8 @@ function refresh(){
   dashboard();
   renderItems();
   renderBills();
+  renderSalesReturnInvoices();
+  renderSalesReturns();
   renderQuotations();
   renderCustomers();
   renderDues();
@@ -63,11 +65,147 @@ function refresh(){
   renderPurchasePayments();
 
   $("shopTitle").textContent=db.settings.shop;
-}function nextNo(){return `${db.settings.prefix||"IE"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");$("chequeBox").classList.add("hidden");
+}
+                                                                                                                                                                                                                                                                                                                 function nextNo(){return `${db.settings.prefix||"IE"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");$("chequeBox").classList.add("hidden");
 $("chequeNumber").value="";
 $("chequeBank").value="";
 $("chequeDate").value="";
 $("chequeAmount").value="";document.querySelectorAll(".pay-btn").forEach((x,i)=>x.classList.toggle("selected",i===0));renderBill();calculate()}
+function saveSalesReturn(){
+  const billId=$("returnInvoiceSelect").value;
+  const b=db.bills.find(x=>x.id===billId);
+
+  if(!b)return alert("Please select original invoice.");
+
+  const inputs=[...document.querySelectorAll(".return-qty")];
+  const returnedItems=[];
+
+  inputs.forEach(input=>{
+    const qty=Number(input.value||0);
+    const index=Number(input.dataset.index);
+    const soldItem=b.items[index];
+    if(!soldItem){
+  alert("Invalid invoice item. Please refresh and try again.");
+  return;
+}
+    if(!Number.isInteger(qty)||qty<0){
+      return;
+    }
+
+    if(qty>0){
+      const previous=(db.salesReturns||[])
+        .filter(r=>r.billId===b.id)
+        .flatMap(r=>r.items||[])
+        .filter(x=>x.itemId===soldItem.itemId)
+        .reduce((sum,x)=>sum+Number(x.qty||0),0);
+
+      const remaining=Number(soldItem.qty||0)-previous;
+
+      if(qty>remaining){
+        return;
+      }
+
+      returnedItems.push({
+        itemId:soldItem.itemId,
+        name:db.items.find(i=>i.id===soldItem.itemId)?.name||"Item",
+        qty,
+        unitAmount:Number(input.dataset.unitAmount||0),
+        amount:qty*Number(input.dataset.unitAmount||0)
+      });
+    }
+  });
+
+  if(inputs.some(input=>{
+    const qty=Number(input.value||0);
+    return !Number.isInteger(qty)||qty<0||
+      qty>Number(input.dataset.remaining||0);
+  })){
+    return alert("Please enter a valid return quantity.");
+  }
+
+  if(!returnedItems.length){
+    return alert("Please enter return quantity.");
+  }
+
+  const amount=returnedItems.reduce((sum,x)=>sum+x.amount,0);
+  const refundMethod=$("returnRefundMethod").value;
+  const customer=db.customers.find(c=>c.id===b.customerId);
+if(refundMethod==="UPI"&&!$("returnUPIRef").value.trim()){
+  if(!confirm("UPI Transaction Reference is empty. Do you want to continue?")){
+    return;
+  }
+}
+
+if(!["Cash","UPI","Due Adjustment"].includes(refundMethod)){
+  return alert("Invalid refund method.");
+}
+  let dueAdjusted=0;
+
+  if(refundMethod==="Due Adjustment"){
+    if(!customer||Number(customer.due||0)<=0){
+      return alert("Customer has no outstanding due.");
+    }
+
+    dueAdjusted=Math.min(amount,Number(customer.due||0));
+
+    if(dueAdjusted<amount){
+      return alert("Return amount is greater than customer due. Please use Cash or UPI refund.");
+    }
+  }
+
+  const lastReturnNumber=Math.max(
+  Number(db.settings.salesReturnCounter||0),
+  ...(db.salesReturns||[]).map(r=>{
+    const match=String(r.returnNo||"").match(/^IE-RET-(\d+)$/i);
+    return match?Number(match[1]):0;
+  })
+);
+
+const nextReturnNumber=lastReturnNumber+1;
+
+db.settings.salesReturnCounter=nextReturnNumber;
+
+const returnNo="IE-RET-"+String(nextReturnNumber).padStart(5,"0");
+
+  const record={
+    id:uid("RET"),
+    returnNo,
+    billId:b.id,
+    invoice:b.invoice,
+    customerId:b.customerId||"",
+    customerName:b.customerName||"Walk-in Customer",
+    date:new Date().toISOString(),
+    items:returnedItems,
+    amount:Number(amount.toFixed(2)),
+    refundMethod,
+    upiRef:$("returnUPIRef").value.trim(),
+    dueAdjusted
+  };
+
+  if(refundMethod==="Due Adjustment"){
+    customer.due=Math.max(0,Number(customer.due||0)-dueAdjusted);
+  }
+
+  returnedItems.forEach(x=>{
+    const item=db.items.find(i=>i.id===x.itemId);
+    if(item){
+      item.stock=Number(item.stock||0)+x.qty;
+    }
+  });
+
+  db.salesReturns=db.salesReturns||[];
+  db.salesReturns.push(record);
+
+  save();
+  refresh();
+
+  $("returnInvoiceSelect").value=b.id;
+  renderSelectedSalesReturn();
+
+  $("returnUPIRef").value="";
+
+  alert("Sales Return saved successfully.");
+}                                                                                                                                                                                                                                                                                                                 
 function newQuotation(){
   editingQuotationId=null;
   quotationItems=[];
@@ -1199,6 +1337,99 @@ html,body{
     w.document.close();
     setTimeout(()=>w.print(),350);
 }
+ function printSalesReturn(id){
+  const r=(db.salesReturns||[]).find(x=>x.id===id);
+  if(!r)return alert("Sales Return not found.");
+
+  const width=["58","80","A4"].includes(String(db.settings.printer).toUpperCase())
+    ?String(db.settings.printer).toUpperCase()
+    :"58";
+
+  const w=window.open("","_blank");
+  if(!w)return alert("Allow popups");
+
+  const items=(r.items||[]).map((x,i)=>`
+    <tr>
+      <td>${i+1}. ${esc(x.name||"Item")}</td>
+      <td class="center">${Number(x.qty||0)}</td>
+      <td class="right">₹${Number(x.amount||0).toFixed(2)}</td>
+    </tr>
+  `).join("");
+
+  w.document.write(`
+    <!doctype html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <title>${esc(r.returnNo||"Sales Return")}</title>
+      <style>
+        *{box-sizing:border-box}
+        body{font-family:Arial,sans-serif;color:#111;margin:0}
+        .sheet{margin:auto;padding:10px}
+        .header{text-align:center;border-bottom:2px solid #111;padding-bottom:8px}
+        .header h2{margin:0 0 5px}
+        .meta{font-size:11px;line-height:1.8;margin:10px 0}
+        table{width:100%;border-collapse:collapse;font-size:11px}
+        th,td{border:1px solid #111;padding:6px 4px}
+        .center{text-align:center}
+        .right{text-align:right}
+        .total{text-align:right;font-size:15px;font-weight:bold;margin-top:12px}
+        .footer{text-align:center;border-top:1px solid #111;margin-top:15px;padding-top:8px;font-size:10px}
+        .print-58{width:58mm;padding:3mm}
+        .print-80{width:80mm;padding:3mm}
+        .print-A4{width:210mm;min-height:297mm;padding:8mm}
+        .print-58 .meta{font-size:9px}
+        .print-58 table{font-size:9px}
+        .print-58 th,.print-58 td{padding:4px 2px}
+        @page{size:${width==="A4"?"A4 portrait":width+"mm auto"};margin:0}
+        @media print{body{margin:0}}
+      </style>
+    </head>
+    <body>
+      <div class="sheet print-${width}">
+        <div class="header">
+          <h2>${esc(db.settings.shop||"INTELLO ELECTRIC")}</h2>
+          <div>${esc(db.settings.address||"")}</div>
+          <div>${esc(db.settings.phone||"")}</div>
+          <h3>SALES RETURN RECEIPT</h3>
+          <b>${esc(r.returnNo||"-")}</b>
+        </div>
+
+        <div class="meta">
+          <b>Original Invoice:</b> ${esc(r.invoice||"-")}<br>
+          <b>Date:</b> ${new Date(r.date).toLocaleString("en-IN")}<br>
+          <b>Customer:</b> ${esc(r.customerName||"Walk-in Customer")}<br>
+          <b>Refund Method:</b> ${esc(r.refundMethod||"-")}<br>
+          ${r.upiRef?`<b>UPI Reference:</b> ${esc(r.upiRef)}<br>`:""}
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Qty</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>${items}</tbody>
+        </table>
+
+        <div class="total">
+          Refund Amount: ₹${Number(r.amount||0).toFixed(2)}
+        </div>
+
+        <div class="footer">
+          Goods Return Receipt<br>
+          Thank you!
+        </div>
+      </div>
+    </body>
+    </html>
+  `);
+
+  w.document.close();
+  setTimeout(()=>w.print(),350);
+}                                                                                                                                                                                                                                                                                                                
 function previewBill(){if(!bill.length)return alert("Add items");let t=totals();printBill({invoice:$("billNo").textContent,date:new Date().toISOString(),customerName:$("billCustomerName").value||"Walk-in Customer",mobile:$("billCustomerMobile").value,items:bill,...t,payment:pay,received:+$("received").value||0,due:Math.max(0,t.grand-(+$("received").value||0))})}
 function soldQty(itemId){return db.bills.reduce((sum,b)=>sum+(b.items||[]).reduce((s,x)=>s+(x.itemId===itemId?Number(x.qty||0):0),0),0)}
 function itemTodaySale(itemId){let d=today();return db.bills.filter(b=>String(b.date||"").slice(0,10)===d).reduce((sum,b)=>sum+(b.items||[]).reduce((s,x)=>{if(x.itemId!==itemId)return s;let g=Number(x.qty||0)*Number(x.rate||0),disc=g*(Number(x.discount||0)/100),t=g-Math.min(g,disc);return s+t+t*Number(x.gst||0)/100},0),0)}
@@ -2030,8 +2261,77 @@ function calculateSalesReturnTotal(){
   });
 
   $("returnGrandTotal").textContent="₹"+total.toFixed(2);
-}                                                                                                                                                                                                                                                                                                                 
- function renderSelectedSalesReturn(){
+} 
+function calculateSalesReturnTotal(){
+  // aapka existing code
+}
+
+// YAHAN SE NAYA CODE PASTE KAREIN
+function renderSalesReturns(){
+  const body=$("salesReturnsBody");
+  if(!body)return;
+
+  const rows=(db.salesReturns||[]).slice().reverse();
+
+  body.innerHTML=rows.map(r=>`
+    <tr>
+      <td>${esc(r.returnNo||"-")}</td>
+      <td>${new Date(r.date).toLocaleDateString("en-IN")}</td>
+      <td>${esc(r.invoice||"-")}</td>
+      <td>${esc(r.customerName||"Walk-in Customer")}</td>
+      <td>₹${Number(r.amount||0).toFixed(2)}</td>
+      <td>${esc(r.refundMethod||"-")}</td>
+      <td>
+        <button class="secondary" onclick="printSalesReturn('${r.id}')">Print</button>
+        <button class="danger-btn" onclick="deleteSalesReturn('${r.id}')">Delete</button>
+      </td>
+    </tr>
+  `).join("")||`
+    <tr><td colspan="7" class="empty">No sales returns found</td></tr>
+  `;
+}function deleteSalesReturn(id){
+  const r=(db.salesReturns||[]).find(x=>x.id===id);
+  if(!r)return alert("Sales Return not found.");
+
+  if(!confirm("Are you sure you want to delete this Sales Return? Stock and due will be reversed.")){
+    return;
+  }
+
+  // Check stock before reversing
+  for(const x of (r.items||[])){
+    const item=db.items.find(i=>i.id===x.itemId);
+
+    if(!item){
+      return alert("Item not found. Return cannot be deleted.");
+    }
+
+    if(Number(item.stock||0)<Number(x.qty||0)){
+      return alert("Insufficient stock to reverse this return. Delete cancelled.");
+    }
+  }
+
+  // Reverse returned stock
+  (r.items||[]).forEach(x=>{
+    const item=db.items.find(i=>i.id===x.itemId);
+    item.stock=Number(item.stock||0)-Number(x.qty||0);
+  });
+
+  // Reverse customer due adjustment
+  if(r.refundMethod==="Due Adjustment"&&Number(r.dueAdjusted||0)>0){
+    const customer=db.customers.find(c=>c.id===r.customerId);
+
+    if(customer){
+      customer.due=Number(customer.due||0)+Number(r.dueAdjusted||0);
+    }
+  }
+
+  db.salesReturns=db.salesReturns.filter(x=>x.id!==id);
+
+  save();
+  refresh();
+
+  alert("Sales Return deleted successfully.");
+}function renderSelectedSalesReturn(){
   const billId=$("returnInvoiceSelect")?.value;
   const details=$("returnBillDetails");
   const body=$("returnItemsBody");
@@ -2155,7 +2455,8 @@ function calculateSalesReturnTotal(){
   });
 
   $("returnGrandTotal").textContent="₹"+total.toFixed(2);
-}                                                                                                                                                                                                                                                                                                                
+} 
+                                                                                                                                                                                                                                                                                                                 
 function renderBills(){
   const body=$("billsBody");
   if(!body)return;
