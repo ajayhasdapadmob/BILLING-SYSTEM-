@@ -911,14 +911,17 @@ const amountInWords = (num) => {
       <td class="center delivery">${esc(x.deliveryDate||"-")}</td>
       <td class="center guarantee">${esc(x.guarantee||"-")}</td>
       <td class="right disc">${discPct}%<small>${M(discAmt)}</small></td>
-     <td class="right gst">
- ${isKarnataka
-    ?`CGST ${cgstRate}%<small>${M(cgstAmt)}</small>
-      SGST ${sgstRate}%<small>${M(sgstAmt)}</small>`
-    :`IGST ${igstRate}%<small>${M(igstAmt)}</small>`
-  }
+     <td class="right cgst">
+  ${isKarnataka
+    ?`CGST ${cgstRate}%<small>${M(cgstAmt)}</small>`
+    :"-"}
 </td>
-      <td class="right">${M(total)}</td>
+<td class="right sgst">
+  ${isKarnataka
+    ?`SGST ${sgstRate}%<small>${M(sgstAmt)}</small>`
+    :"-"}
+</td> 
+<td class="right">${M(total)}</td>
     </tr>`;
   }).join("");
 
@@ -998,7 +1001,8 @@ const printIGST=Number(b.igst||0)>0
           <th class="delivery">Delivery</th>
           <th class="guarantee">Guarantee</th>
           <th class="disc">Disc</th>
-          <th class="gst">GST</th>
+         <th class="cgst">CGST</th>
+          <th class="sgst">SGST</th>
           <th>Amount</th>
         </tr>
       </thead>
@@ -1016,9 +1020,6 @@ const printIGST=Number(b.igst||0)>0
         <div><span>Subtotal</span><b>${M(b.sub)}</b></div>
         <div><span>Discount</span><b>-${M(discountTotal)}</b></div>
         <div><span>Taxable</span><b>${M(b.tax)}</b></div>
-        ${printCGST>0?`<div><span>CGST</span><b>${M(printCGST)}</b></div>`:""}
-${printSGST>0?`<div><span>SGST</span><b>${M(printSGST)}</b></div>`:""}
-${printIGST>0?`<div><span>IGST</span><b>${M(printIGST)}</b></div>`:""}
         <div><span>Round-off</span><b>${M(b.round)}</b></div>
        <div class="grand"><span>Grand Total</span><b>${M(b.grand)}</b></div>
 <div style="font-size:9px;margin-top:6px;padding:5px 0;border-top:1px dotted #777;line-height:1.5;">
