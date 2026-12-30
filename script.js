@@ -63,7 +63,7 @@ function refresh(){
   renderPurchasePayments();
 
   $("shopTitle").textContent=db.settings.shop;
-}function nextNo(){return `${db.settings.prefix||"INV"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");$("chequeBox").classList.add("hidden");
+}function nextNo(){return `${db.settings.prefix||"IE"}-${String(db.bills.length+1).padStart(5,"0")}`}function newBill(){editingBillId=null;bill=[];pay="Cash";payData={};$("billNo").textContent=nextNo();$("overallDiscount").value=0;$("received").value=0;$("change").value=M(0);$("billCustomerName").value="";$("billCustomerMobile").value="";$("billCustomerState").value="Karnataka";$("billPONumber").value="";$("saleDeliveryDate").value=today();$("saleGuarantee").value="";$("upiBox").classList.add("hidden");$("multiBox").classList.add("hidden");$("chequeBox").classList.add("hidden");
 $("chequeNumber").value="";
 $("chequeBank").value="";
 $("chequeDate").value="";
