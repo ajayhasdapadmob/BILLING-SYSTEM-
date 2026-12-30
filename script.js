@@ -1116,10 +1116,10 @@ html,body{
 
 .print-A4 .print-logo{
   display:block;
-  width:170mm;
-  height:48mm;
+  width:130mm;
+  height:32mm;
   object-fit:contain;
-  margin:0 auto 5px;
+  margin:0 auto 3px;
 }
 
 .print-A4 .shop-block h1{
