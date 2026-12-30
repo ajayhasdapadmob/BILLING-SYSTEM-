@@ -406,7 +406,9 @@ function totals(){
   let sub=0,itemDiscount=0,tax=0;
   let cgst=0,sgst=0,igst=0;
 
-  const state=$("billCustomerState")?.value||"Karnataka";
+ const isKarnataka=String(
+  $("billCustomerState")?.value||"Karnataka"
+).trim().toLowerCase()==="karnataka";
 
   const settingCGST=Number(db.settings.cgst||0);
   const settingSGST=Number(db.settings.sgst||0);
@@ -427,19 +429,21 @@ function totals(){
 
     let itemGST=Number(x.gst||0);
 
-    if(state==="Karnataka"){
-      if(settingCGST>0 || settingSGST>0){
-        cgst+=taxable*settingCGST/100;
-        sgst+=taxable*settingSGST/100;
-      }else{
-        cgst+=taxable*itemGST/200;
-        sgst+=taxable*itemGST/200;
-      }
-    }else{
-      let rate=settingIGST>0?settingIGST:itemGST;
-      igst+=taxable*rate/100;
-    }
-  });
+    if(isKarnataka){
+
+  if(settingCGST>0 && settingSGST>0){
+    cgst+=taxable*settingCGST/100;
+    sgst+=taxable*settingSGST/100;
+  }else{
+    cgst+=taxable*itemGST/200;
+    sgst+=taxable*itemGST/200;
+  }
+
+}else{
+  let rate=settingIGST>0?settingIGST:itemGST;
+  igst+=taxable*rate/100;
+ }
+});
 
   let odPct=Math.min(
     100,
@@ -823,7 +827,9 @@ function billMarkup(b){
   const width=db.settings.printer||"58";
   const signUrl=new URL("./images/ajay-sign.png",location.href).href;
 
-  const state=b.customerState||"Karnataka";
+  const isKarnataka=String(
+  b.customerState||"Karnataka"
+).trim().toLowerCase()==="karnataka";
 
   const settingCGST=Number(b.gstRates?.cgst ?? db.settings.cgst ?? 0);
 const settingSGST=Number(b.gstRates?.sgst ?? db.settings.sgst ?? 0);
@@ -855,8 +861,7 @@ let sgstAmt=0;
 let igstAmt=0;
 let gstAmt=0;
 
-if(state==="Karnataka"){
-
+if(isKarnataka){
   const totalRate=(settingCGST+settingSGST)>0
     ?settingCGST+settingSGST
     :rate;
@@ -907,7 +912,7 @@ const amountInWords = (num) => {
       <td class="center guarantee">${esc(x.guarantee||"-")}</td>
       <td class="right disc">${discPct}%<small>${M(discAmt)}</small></td>
      <td class="right gst">
-  ${state==="Karnataka"
+ ${isKarnataka
     ?`CGST ${cgstRate}%<small>${M(cgstAmt)}</small>
       SGST ${sgstRate}%<small>${M(sgstAmt)}</small>`
     :`IGST ${igstRate}%<small>${M(igstAmt)}</small>`
@@ -947,11 +952,11 @@ const amountInWords = (num) => {
 
 const printCGST=Number(b.cgst||0)>0
   ?Number(b.cgst)
-  :(state==="Karnataka"?calculatedTax/2:0);
+  :(isKarnataka?calculatedTax/2:0);
 
 const printSGST=Number(b.sgst||0)>0
   ?Number(b.sgst)
-  :(state==="Karnataka"?calculatedTax/2:0);
+  :(isKarnataka?calculatedTax/2:0);
 
 const printIGST=Number(b.igst||0)>0
   ?Number(b.igst)
