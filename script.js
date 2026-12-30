@@ -847,21 +847,37 @@ const settingIGST=Number(b.gstRates?.igst ?? db.settings.igst ?? 0);
     const taxable=gross-discAmt;
 
     let rate=Number(x.gst||0);
-    let gstAmt=0;
+let cgstRate=0;
+let sgstRate=0;
+let igstRate=0;
+let cgstAmt=0;
+let sgstAmt=0;
+let igstAmt=0;
+let gstAmt=0;
 
-    if(state==="Karnataka"){
-      if(settingCGST>0||settingSGST>0){
-        rate=settingCGST+settingSGST;
-        gstAmt=taxable*(rate/100)*overallRatio;
-      }else{
-        gstAmt=taxable*rate/100*overallRatio;
-      }
-    }else{
-      rate=settingIGST>0?settingIGST:rate;
-      gstAmt=taxable*rate/100*overallRatio;
-    }
+if(state==="Karnataka"){
 
-    const total=taxable+gstAmt;
+  const totalRate=(settingCGST+settingSGST)>0
+    ?settingCGST+settingSGST
+    :rate;
+
+  cgstRate=settingCGST>0?settingCGST:totalRate/2;
+  sgstRate=settingSGST>0?settingSGST:totalRate/2;
+
+  cgstAmt=taxable*cgstRate/100*overallRatio;
+  sgstAmt=taxable*sgstRate/100*overallRatio;
+
+  gstAmt=cgstAmt+sgstAmt;
+
+}else{
+
+  igstRate=settingIGST>0?settingIGST:rate;
+  igstAmt=taxable*igstRate/100*overallRatio;
+  gstAmt=igstAmt;
+
+}
+
+const total=taxable+gstAmt;
 const amountInWords = (num) => {
   const a = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
   const b = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
@@ -890,7 +906,13 @@ const amountInWords = (num) => {
       <td class="center delivery">${esc(x.deliveryDate||"-")}</td>
       <td class="center guarantee">${esc(x.guarantee||"-")}</td>
       <td class="right disc">${discPct}%<small>${M(discAmt)}</small></td>
-      <td class="right gst">${rate}%<small>${M(gstAmt)}</small></td>
+      <td class="right gst">
+  ${state==="Karnataka"
+    ?`CGST ${cgstRate}%<small>${M(cgstAmt)}</small>
+       SGST ${sgstRate}%<small>${M(sgstAmt)}</small>`
+    :`IGST ${igstRate}%<small>${M(igstAmt)}</small>`
+  }
+</td>
       <td class="right">${M(total)}</td>
     </tr>`;
   }).join("");
@@ -918,6 +940,22 @@ const amountInWords = (num) => {
   }
 
   const amountWords=numberToWords(b.grand);
+  const calculatedTax=Math.max(
+  0,
+  Number(b.grand||0)-Number(b.tax||0)-Number(b.round||0)
+);
+
+const printCGST=Number(b.cgst||0)>0
+  ?Number(b.cgst)
+  :(state==="Karnataka"?calculatedTax/2:0);
+
+const printSGST=Number(b.sgst||0)>0
+  ?Number(b.sgst)
+  :(state==="Karnataka"?calculatedTax/2:0);
+
+const printIGST=Number(b.igst||0)>0
+  ?Number(b.igst)
+  :(state!=="Karnataka"?calculatedTax:0);
   return `<div class="print-sheet print-${width}">
     <header class="print-header">
      <img class="print-logo" src="./images/intello-electric-logo.png" onerror="this.style.display='none'">
@@ -973,9 +1011,9 @@ const amountInWords = (num) => {
         <div><span>Subtotal</span><b>${M(b.sub)}</b></div>
         <div><span>Discount</span><b>-${M(discountTotal)}</b></div>
         <div><span>Taxable</span><b>${M(b.tax)}</b></div>
-        ${Number(b.cgst||0)>0?`<div><span>CGST</span><b>${M(b.cgst)}</b></div>`:""}
-        ${Number(b.sgst||0)>0?`<div><span>SGST</span><b>${M(b.sgst)}</b></div>`:""}
-        ${Number(b.igst||0)>0?`<div><span>IGST</span><b>${M(b.igst)}</b></div>`:""}
+        ${printCGST>0?`<div><span>CGST</span><b>${M(printCGST)}</b></div>`:""}
+${printSGST>0?`<div><span>SGST</span><b>${M(printSGST)}</b></div>`:""}
+${printIGST>0?`<div><span>IGST</span><b>${M(printIGST)}</b></div>`:""}
         <div><span>Round-off</span><b>${M(b.round)}</b></div>
        <div class="grand"><span>Grand Total</span><b>${M(b.grand)}</b></div>
 <div style="font-size:9px;margin-top:6px;padding:5px 0;border-top:1px dotted #777;line-height:1.5;">
